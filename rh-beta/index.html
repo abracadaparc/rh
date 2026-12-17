@@ -8467,8 +8467,8 @@ const P27_COLORS = [
 const P27_SLOTS = {
   M:{ic:"☀️",lab:"9h30-17h (7 h)",h:7,deb:"09:30",fin:"17:00"},
   D:{ic:"☀️",lab:"9h30-17h30 (7,5 h)",h:7.5,deb:"09:30",fin:"17:30"},
-  J:{ic:"☀️🌙",lab:"9h30-18h30 (8,5 h)",h:8.5,deb:"09:30",fin:"18:30"},
-  S:{ic:"🌙",lab:"11h30-18h30 (6,5 h)",h:6.5,deb:"11:30",fin:"18:30"}
+  J:{ic:"☀️🌙",lab:"9h-18h (8,5 h)",h:8.5,deb:"09:00",fin:"18:00"},
+  S:{ic:"🌙",lab:"11h-18h (6,5 h)",h:6.5,deb:"11:00",fin:"18:00"}
 };
 function p27Min(t){ if(!t||t.indexOf(":")<0) return null; const a=t.split(":"); return Number(a[0])*60+Number(a[1]); }
 // heures travaillées = amplitude moins 30 min de pause si l'amplitude dépasse 6 h
@@ -8478,6 +8478,7 @@ function p27Hours(deb, fin){
 }
 const P27_POSTES = ["Polyvalent","Snack","Billetterie","Anniversaires","Animation","Prospection","Communication"];
 const P27_MONTHS = ["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
+const P27_OPEN = "08:30", P27_CLOSE = "18:00"; // fenêtre de travail autorisée
 const P27_WD = ["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"];
 
 function p27Pad(n){ return String(n).padStart(2,"0"); }
@@ -9058,6 +9059,15 @@ function annParseDate(s) {
   return null;
 }
 function annShiftDate(ds, days) { var d = new Date(ds + "T12:00"); d.setDate(d.getDate() + days); return fmtLocal(d); }
+function annClamp(deb, fin) {
+  var a = p27Min(deb), b = p27Min(fin), o = p27Min(P27_OPEN), c = p27Min(P27_CLOSE);
+  if (a === null || b === null) return { deb: deb, fin: fin };
+  var len = b - a;
+  if (b > c) { b = c; a = Math.max(o, b - len); }
+  if (a < o) { a = o; b = Math.min(c, a + len); }
+  function f(m) { return p27Pad(Math.floor(m / 60)) + ":" + p27Pad(m % 60); }
+  return { deb: f(a), fin: f(b) };
+}
 function annLabel(ds) { return new Date(ds + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); }
 
 var BIL_MONTHS = ["", "Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
@@ -9144,6 +9154,73 @@ function BilanSection(props) {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function AlertSection(props) {
+  var year = props.year, shifts = props.shifts, team = props.team, freq = props.freq, today = props.today;
+  var nameOf = function (id) { var e = team.find(function (x) { return x.id === id; }); return e ? (e.prenom || e.nom) : "?"; };
+  var start = year + "-03-25", end = year + "-11-10";
+  var byEmp = {}, byDay = {};
+  Object.keys(shifts).forEach(function (k) {
+    var sh = shifts[k]; if (!sh || sh.type !== "travail") return;
+    var ds = k.slice(-10), eid = k.slice(0, -11);
+    if (ds < start || ds > end) return;
+    (byEmp[eid] = byEmp[eid] || {})[ds] = sh;
+    byDay[ds] = (byDay[ds] || 0) + 1;
+  });
+  var out = [];
+  var oMin = p27Min(P27_OPEN), cMin = p27Min(P27_CLOSE);
+  Object.keys(byEmp).forEach(function (eid) {
+    var days = byEmp[eid], emp = team.find(function (x) { return x.id === eid; });
+    var weeks = {};
+    Object.keys(days).sort().forEach(function (ds) {
+      var sh = days[ds], a = p27Min(sh.deb), b = p27Min(sh.fin), h = Number(sh.h) || 0;
+      if (a !== null && a < oMin) out.push({ ds: ds, lvl: 2, txt: nameOf(eid) + " commence à " + sh.deb + " (avant " + P27_OPEN + ")." });
+      if (b !== null && b > cMin) out.push({ ds: ds, lvl: 2, txt: nameOf(eid) + " finit à " + sh.fin + " (après " + P27_CLOSE + ")." });
+      if (h > 10) out.push({ ds: ds, lvl: 2, txt: nameOf(eid) + " : " + h + " h dans la journée (maximum 10 h)." });
+      var nx = annShiftDate(ds, 1);
+      if (days[nx] && b !== null && p27Min(days[nx].deb) !== null) {
+        var rest = (24 * 60 - b + p27Min(days[nx].deb)) / 60;
+        if (rest < 11) out.push({ ds: nx, lvl: 2, txt: nameOf(eid) + " : seulement " + (Math.round(rest * 10) / 10) + " h de repos avant ce jour (minimum 11 h)." });
+      }
+      var dow = (new Date(ds + "T12:00").getDay() + 6) % 7, mon = annShiftDate(ds, -dow);
+      weeks[mon] = (weeks[mon] || 0) + h;
+    });
+    Object.keys(weeks).sort().forEach(function (mon) {
+      var tot = weeks[mon];
+      if (tot > 48) out.push({ ds: mon, lvl: 2, txt: nameOf(eid) + " : " + tot + " h la semaine du " + annLabel(mon) + " (maximum 48 h)." });
+      var ct = emp ? p27Contract(emp, mon) : null, sun = annShiftDate(mon, 6);
+      if (ct && Number(ct.hs) > 0 && (!ct.debut || ct.debut <= mon) && (!ct.fin || ct.fin >= sun) && mon >= (today || "")) {
+        var diff = Math.round((tot - Number(ct.hs)) * 4) / 4;
+        if (diff > 1 && !ct.modulable) out.push({ ds: mon, lvl: 1, txt: nameOf(eid) + " : " + tot + " h pour un contrat de " + ct.hs + " h (+" + diff + " h)." });
+        if (diff < -1) out.push({ ds: mon, lvl: 1, txt: nameOf(eid) + " : " + tot + " h pour un contrat de " + ct.hs + " h (" + diff + " h)." });
+      }
+    });
+  });
+  var lim = annShiftDate(today || fmtLocal(new Date()), 28);
+  var d = today || fmtLocal(new Date());
+  while (d <= lim) {
+    if (d >= start && d <= end) {
+      var ref = annShiftDate(d, -364), n1 = 0;
+      Object.keys(shifts).forEach(function (k) { if (k.slice(-10) === ref && shifts[k] && shifts[k].type === "travail") n1++; });
+      if (n1 > 0 && !byDay[d]) out.push({ ds: d, lvl: 1, txt: "Personne n'est placé ce jour-là alors que " + n1 + " personne(s) travaillaient le même jour l'an dernier." });
+    }
+    d = annShiftDate(d, 1);
+  }
+  out.sort(function (x, y) { return x.ds < y.ds ? -1 : (x.ds > y.ds ? 1 : y.lvl - x.lvl); });
+  var shown = out.slice(0, 40);
+  return (
+    <div style={{ background: out.length ? "#FFF3E0" : "#E8F5E9", border: "1px solid " + (out.length ? "#FFB74D" : "#A5D6A7"), borderRadius: 14, padding: 16, marginBottom: 18 }}>
+      <div style={{ fontSize: 13, fontWeight: 800, color: out.length ? "#E65100" : "#2E7D32", marginBottom: 6 }}>
+        🔔 Contrôles {year} : {out.length ? out.length + " point(s) à regarder" : "tout est conforme"}
+      </div>
+      <div style={{ fontSize: 11, color: "#757575", marginBottom: 6 }}>Horaires entre {P27_OPEN} et {P27_CLOSE}, 11 h de repos, 10 h par jour, 48 h par semaine, heures du contrat, jours vides des 4 prochaines semaines. À faire valider par Endrix.</div>
+      {shown.map(function (a, i) {
+        return <div key={i} style={{ fontSize: 12, padding: "3px 0", borderTop: i ? "1px solid #FFE0B2" : "none", color: a.lvl === 2 ? "#B71C1C" : "#6D4C41" }}>{a.lvl === 2 ? "🔴" : "🟠"} {annLabel(a.ds)} : {a.txt}</div>;
+      })}
+      {out.length > shown.length && <div style={{ fontSize: 11, color: "#757575", marginTop: 4 }}>… et {out.length - shown.length} autre(s).</div>}
     </div>
   );
 }
@@ -9241,7 +9318,7 @@ function AnneesTab(props) {
     var days = {}, d = year + "-03-25";
     while (d <= year + "-11-10") {
       var have = shiftsOn(d).length;
-      var ref = annShiftDate(d, -364), items = shiftsOn(ref).map(function (x) { return { deb: x.deb, fin: x.fin, p: x.note }; });
+      var ref = annShiftDate(d, -364), items = shiftsOn(ref).map(function (x) { var c = annClamp(x.deb, x.fin); return { deb: c.deb, fin: c.fin, p: x.note }; });
       if (have === 0 && items.length) {
         var extra = Math.round(items.length * (yd.coef || 0) / 100);
         for (var i = 0; i < extra; i++) items.push({ deb: items[i % items.length].deb, fin: items[i % items.length].fin, p: "renfort" });
@@ -9427,6 +9504,7 @@ function AnneesTab(props) {
         </div>
       )}
 
+      {!readOnly && <AlertSection year={year} shifts={allShifts} team={fullTeam} freq={freq} today={todayStr} />}
       <BilanSection year={year} freq={freq} shifts={allShifts} />
 
       <div style={card}>
