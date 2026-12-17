@@ -592,3 +592,268 @@ function PaieSimple(props) {
     </div>
   );
 }
+
+// ───────────────────────────────────────────────────────────────────────────
+// ANNÉES : onglets d'années glissants, vacances officielles automatiques,
+// fréquentation de l'an dernier, brouillon généré, saisie rapide
+// ───────────────────────────────────────────────────────────────────────────
+var ANN_MOIS = ["", "Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
+var ANN_JOURS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
+
+function annParisDate(iso) {
+  try { return new Date(iso).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }); } catch (e) { return String(iso).slice(0, 10); }
+}
+function annParseNum(s) { var n = parseFloat(String(s).replace(/\s/g, "").replace(",", ".").replace(/[^0-9.\-]/g, "")); return isNaN(n) ? 0 : n; }
+function annParseDate(s) {
+  s = String(s).trim();
+  var m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return m[1] + "-" + m[2] + "-" + m[3];
+  m = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})/); if (m) return m[3] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[1]).slice(-2);
+  return null;
+}
+function annShiftDate(ds, days) { var d = new Date(ds + "T12:00"); d.setDate(d.getDate() + days); return fmtLocal(d); }
+function annLabel(ds) { return new Date(ds + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); }
+
+function AnneesTab(props) {
+  var team = props.team, shifts = props.shifts, setShifts = props.setShifts;
+  var freq = props.freq, setFreq = props.setFreq, draft = props.draft, setDraft = props.setDraft;
+  var today = new Date(), todayStr = fmtLocal(today);
+  var afterSeason = todayStr > (today.getFullYear() + "-11-08");
+  var maxYear = (afterSeason ? today.getFullYear() + 1 : today.getFullYear()) + 2;
+  var years = []; for (var yy = 2026; yy <= maxYear; yy++) years.push(yy);
+  var isHistory = function (y) { return todayStr > (y + "-11-08"); };
+
+  var _y = React.useState(afterSeason ? today.getFullYear() + 1 : today.getFullYear()), year = _y[0], setYear = _y[1];
+  var _m = React.useState(4), month = _m[0], setMonth = _m[1];
+  var _s = React.useState(null), sel = _s[0], setSel = _s[1];
+  var _v = React.useState({}), vac = _v[0], setVac = _v[1];
+  var _vs = React.useState("…"), vacStatus = _vs[0], setVacStatus = _vs[1];
+  var _q = React.useState({ emp: "", from: "", to: "", days: [true, true, true, true, true, true, true], deb: "09:30", fin: "17:00" }), q = _q[0], setQ = _q[1];
+  var _f = React.useState(""), freqTxt = _f[0], setFreqTxt = _f[1];
+  var _fm = React.useState(""), freqMsg = _fm[0], setFreqMsg = _fm[1];
+  var _mv = React.useState(""), moveTo = _mv[0], setMoveTo = _mv[1];
+  var readOnly = isHistory(year);
+
+  // Vacances scolaires officielles (zone C), mises à jour automatiquement quand l'État les publie
+  React.useEffect(function () {
+    var cached = {}; try { cached = JSON.parse(localStorage.getItem("abr_vac_v1") || "{}"); } catch (e) {}
+    setVac(cached);
+    var school = [year - 1 + "-" + year, year + "-" + (year + 1)], got = 0, pending = school.length;
+    school.forEach(function (a) {
+      var url = "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-calendrier-scolaire/records?limit=40&where=" +
+        encodeURIComponent('zones="Zone C" and annee_scolaire="' + a + '"') + "&select=description,start_date,end_date";
+      fetch(url).then(function (r) { return r.json(); }).then(function (j) {
+        var list = (j.results || []).filter(function (x) { return !/^D.but des/i.test(x.description) && !/^Rentr/i.test(x.description) && x.start_date && x.end_date; })
+          .map(function (x) { return { label: x.description, start: annParisDate(x.start_date), end: annParisDate(x.end_date) }; });
+        if (list.length) { cached[a] = list; got++; }
+      }).catch(function () {}).then(function () {
+        pending--;
+        if (pending === 0) {
+          try { localStorage.setItem("abr_vac_v1", JSON.stringify(cached)); } catch (e) {}
+          setVac(Object.assign({}, cached));
+          setVacStatus(got > 0 ? "à jour (calendrier officiel)" : "hors ligne ou non publié");
+        }
+      });
+    });
+  }, [year]);
+
+  var vacList = [].concat(vac[(year - 1) + "-" + year] || [], vac[year + "-" + (year + 1)] || []);
+  function vacOf(ds) { for (var i = 0; i < vacList.length; i++) if (ds >= vacList[i].start && ds < vacList[i].end) return vacList[i].label; return ""; }
+  var vacKnown = vacList.length > 0;
+
+  var empById = function (id) { return team.find(function (e) { return e.id === id; }); };
+  var colorOf = function (id) { var e = empById(id); return e && e.color ? e.color : "#9E9E9E"; };
+  var nameOf = function (id) { var e = empById(id); return e ? (e.prenom || e.nom) : "?"; };
+  function shiftsOn(ds) {
+    var out = [];
+    Object.keys(shifts).forEach(function (k) {
+      if (k.slice(-10) !== ds) return;
+      var sh = shifts[k]; if (!sh || sh.type !== "travail") return;
+      out.push({ key: k, e: k.slice(0, -11), deb: sh.deb, fin: sh.fin, h: Number(sh.h) || 0, note: sh.note || "" });
+    });
+    return out;
+  }
+  function putShift(eid, ds, deb, fin, note) {
+    setShifts(function (p) { var n = Object.assign({}, p); n[eid + "_" + ds] = { type: "travail", deb: deb, fin: fin, h: p27Hours(deb, fin), note: note || "" }; return n; });
+  }
+  function delShift(key) { setShifts(function (p) { var n = Object.assign({}, p); delete n[key]; return n; }); }
+
+  var yd = draft[year] || { days: {}, coef: 0 };
+  function setCoef(c) { var n = Object.assign({}, draft); n[year] = Object.assign({}, yd, { coef: c }); setDraft(n); }
+  function genDraft() {
+    var days = {}, d = year + "-03-25";
+    while (d <= year + "-11-10") {
+      var have = shiftsOn(d).length;
+      var ref = annShiftDate(d, -364), items = shiftsOn(ref).map(function (x) { return { deb: x.deb, fin: x.fin, p: x.note }; });
+      if (have === 0 && items.length) {
+        var extra = Math.round(items.length * (yd.coef || 0) / 100);
+        for (var i = 0; i < extra; i++) items.push({ deb: items[i % items.length].deb, fin: items[i % items.length].fin, p: "renfort" });
+        days[d] = items;
+      }
+      d = annShiftDate(d, 1);
+    }
+    var n = Object.assign({}, draft); n[year] = { days: days, coef: yd.coef || 0, gen: todayStr }; setDraft(n);
+    setFreqMsg(Object.keys(days).length + " jour(s) préparés en brouillon à partir de " + (year - 1));
+  }
+  function placeDraft(ds, idx, empId) {
+    if (!empId) return;
+    var items = (yd.days[ds] || []).slice(), it = items.splice(idx, 1)[0];
+    putShift(empId, ds, it.deb, it.fin, it.p);
+    var nd = Object.assign({}, yd.days); if (items.length) nd[ds] = items; else delete nd[ds];
+    var n = Object.assign({}, draft); n[year] = Object.assign({}, yd, { days: nd }); setDraft(n);
+  }
+  function importFreq() {
+    var lines = freqTxt.split(/\r?\n/), n = Object.assign({}, freq), c = 0;
+    lines.forEach(function (ln) {
+      var p = ln.split(/[;\t]/); if (p.length < 2) p = ln.split(",");
+      var d = annParseDate(p[0]); if (!d) return;
+      n[d] = { e: Math.round(annParseNum(p[1])), ca: p.length > 2 ? annParseNum(p[2]) : 0 }; c++;
+    });
+    setFreq(n); setFreqMsg(c + " jour(s) importés (date ; entrées ; CA)"); setFreqTxt("");
+  }
+  function quickFill() {
+    if (!q.emp || !q.from || !q.deb || !q.fin) { setFreqMsg("Choisis une personne, une date de début et des horaires."); return; }
+    var to = q.to || q.from, d = q.from, c = 0;
+    while (d <= to) {
+      var wd = (new Date(d + "T12:00").getDay() + 6) % 7;
+      if (q.days[wd]) { putShift(q.emp, d, q.deb, q.fin, ""); c++; }
+      d = annShiftDate(d, 1);
+    }
+    setFreqMsg(c + " jour(s) placés pour " + nameOf(q.emp) + " (" + q.deb + "→" + q.fin + ").");
+  }
+
+  var first = new Date(year, month - 1, 1, 12), nDays = new Date(year, month, 0).getDate();
+  var offset = (first.getDay() + 6) % 7, cells = [];
+  for (var i = 0; i < offset; i++) cells.push(null);
+  for (var dd = 1; dd <= nDays; dd++) cells.push(year + "-" + ("0" + month).slice(-2) + "-" + ("0" + dd).slice(-2));
+
+  var card = { background: "#fff", borderRadius: 12, padding: 12, marginBottom: 12, border: "1px solid #E0E8E0" };
+  var b = { border: "none", borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer" };
+  var inp = { padding: "6px 8px", borderRadius: 8, border: "1.5px solid #C8E6C9", fontSize: 12 };
+  var activeTeam = team.filter(function (e) { return e.actif; });
+  var selShifts = sel ? shiftsOn(sel) : [];
+  var selDraft = sel ? (yd.days[sel] || []) : [];
+  var selRef = sel ? annShiftDate(sel, -364) : "";
+
+  return (
+    <div>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10, alignItems: "center" }}>
+        {years.map(function (y) {
+          var h = isHistory(y), on = y === year;
+          return <button key={y} onClick={function () { setYear(y); setSel(null); }}
+            style={{ ...b, fontSize: 14, padding: "8px 18px", background: on ? (h ? "#757575" : "#2E7D32") : (h ? "#EEEEEE" : "#E8F5E9"), color: on ? "#fff" : (h ? "#9E9E9E" : "#1B5E20") }}>
+            {y}{h ? " (historique)" : ""}</button>;
+        })}
+        <span style={{ fontSize: 11, color: "#757575" }}>Les onglets avancent tout seuls chaque année. Vacances scolaires : {vacStatus}{vacKnown ? "" : " — pas encore publiées pour " + year}</span>
+      </div>
+
+      {readOnly && <div style={{ ...card, background: "#F5F5F5", color: "#616161", fontSize: 12 }}>Année passée : consultation seulement. Elle sert de référence pour préparer les années suivantes.</div>}
+
+      {!readOnly && (
+        <div style={card}>
+          <div style={{ fontSize: 13, fontWeight: 800, color: "#2E7D32", marginBottom: 6 }}>⚡ Saisie rapide : une personne, des dates, des horaires</div>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            <select value={q.emp} onChange={function (e) { setQ({ ...q, emp: e.target.value }); }} style={inp}>
+              <option value="">Personne…</option>
+              {activeTeam.map(function (e) { return <option key={e.id} value={e.id}>{e.prenom || e.nom}</option>; })}
+            </select>
+            du <input type="date" value={q.from} onChange={function (e) { setQ({ ...q, from: e.target.value }); }} style={inp} />
+            au <input type="date" value={q.to} onChange={function (e) { setQ({ ...q, to: e.target.value }); }} style={inp} />
+            de <input type="time" value={q.deb} onChange={function (e) { setQ({ ...q, deb: e.target.value }); }} style={inp} />
+            à <input type="time" value={q.fin} onChange={function (e) { setQ({ ...q, fin: e.target.value }); }} style={inp} />
+            <span style={{ fontSize: 11, color: "#757575" }}>= {p27Hours(q.deb, q.fin)} h</span>
+          </div>
+          <div style={{ display: "flex", gap: 8, marginTop: 6, flexWrap: "wrap", alignItems: "center" }}>
+            {ANN_JOURS.map(function (j, i) {
+              return <label key={j} style={{ fontSize: 12 }}><input type="checkbox" checked={q.days[i]} onChange={function () { var d2 = q.days.slice(); d2[i] = !d2[i]; setQ({ ...q, days: d2 }); }} /> {j}</label>;
+            })}
+            <button onClick={quickFill} style={{ ...b, background: "#2E7D32", color: "#fff" }}>Placer</button>
+          </div>
+        </div>
+      )}
+
+      <div style={card}>
+        <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginBottom: 8 }}>
+          {ANN_MOIS.slice(1).map(function (mn, i) {
+            return <button key={mn} onClick={function () { setMonth(i + 1); setSel(null); }} style={{ ...b, background: month === i + 1 ? "#2E7D32" : "#E8F5E9", color: month === i + 1 ? "#fff" : "#1B5E20", padding: "5px 9px", fontSize: 11 }}>{mn.slice(0, 4)}</button>;
+          })}
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(7,minmax(0,1fr))", gap: 4 }}>
+          {ANN_JOURS.map(function (w) { return <div key={w} style={{ textAlign: "center", fontSize: 10, fontWeight: 700, color: "#9E9E9E" }}>{w}</div>; })}
+          {cells.map(function (ds, i) {
+            if (!ds) return <div key={"b" + i}></div>;
+            var items = shiftsOn(ds), dr = yd.days[ds] || [], v = vacOf(ds), ref = freq[annShiftDate(ds, -364)];
+            var tot = items.reduce(function (a, x) { return a + x.h; }, 0);
+            return (
+              <div key={ds} onClick={function () { setSel(ds); setMoveTo(""); }}
+                style={{ minHeight: 64, padding: 3, borderRadius: 8, cursor: "pointer", background: v ? "#FFF8E1" : "#FAFAFA", border: sel === ds ? "2px solid #2E7D32" : "1px solid #E0E0E0" }}>
+                <div style={{ fontSize: 10, fontWeight: 700, color: "#616161" }}>{Number(ds.slice(8))}{v ? " 🏖" : ""}{tot ? " · " + tot + "h" : ""}</div>
+                {items.map(function (x) { return <div key={x.key} style={{ background: colorOf(x.e), color: "#fff", borderRadius: 4, fontSize: 9, padding: "1px 3px", marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{nameOf(x.e)} {x.deb}</div>; })}
+                {dr.length > 0 && <div style={{ border: "1px dashed #9E9E9E", borderRadius: 4, fontSize: 9, color: "#757575", padding: "1px 3px", marginTop: 2 }}>brouillon {dr.length}</div>}
+                {ref && ref.e > 0 && <div style={{ fontSize: 9, color: "#E65100", marginTop: 2 }}>N-1 : {ref.e} entrées</div>}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {sel && (
+        <div style={card}>
+          <div style={{ fontSize: 14, fontWeight: 800, color: "#2E7D32", textTransform: "capitalize" }}>{annLabel(sel)} {vacOf(sel) && <span style={{ fontSize: 11, color: "#E65100", textTransform: "none" }}>· {vacOf(sel)}</span>}</div>
+          <div style={{ fontSize: 12, color: "#E65100", margin: "6px 0" }}>
+            {freq[selRef]
+              ? "📊 Même jour l'an dernier (" + annLabel(selRef) + ") : " + freq[selRef].e + " entrées" + (freq[selRef].ca ? ", " + Math.round(freq[selRef].ca) + " € de CA" : "") + " avec " + shiftsOn(selRef).length + " personne(s) placée(s)." +
+                (function () { var n1 = shiftsOn(selRef).length; if (!n1 || !freq[selRef].e) return ""; var need = Math.ceil(freq[selRef].e * (1 + (yd.coef || 0) / 100) / (freq[selRef].e / n1)); return " Repère : " + need + " personne(s) pour " + Math.round(freq[selRef].e * (1 + (yd.coef || 0) / 100)) + " entrées attendues."; })()
+              : "📊 Pas de fréquentation importée pour le " + annLabel(selRef) + "."}
+          </div>
+          {selShifts.map(function (x) {
+            return (
+              <div key={x.key} style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 4, flexWrap: "wrap" }}>
+                <span style={{ background: colorOf(x.e), color: "#fff", borderRadius: 5, padding: "2px 8px", minWidth: 80, fontSize: 12 }}>{nameOf(x.e)}</span>
+                <input type="time" value={x.deb} disabled={readOnly} onChange={function (e) { putShift(x.e, sel, e.target.value, x.fin, x.note); }} style={inp} />
+                <input type="time" value={x.fin} disabled={readOnly} onChange={function (e) { putShift(x.e, sel, x.deb, e.target.value, x.note); }} style={inp} />
+                <span style={{ fontSize: 11, color: "#757575" }}>{x.h} h</span>
+                {!readOnly && <button onClick={function () { delShift(x.key); }} style={{ ...b, background: "#FFEBEE", color: "#C62828" }}>Supprimer</button>}
+                {!readOnly && <span>
+                  <input type="date" value={moveTo} onChange={function (e) { setMoveTo(e.target.value); }} style={inp} />
+                  <button disabled={!moveTo} onClick={function () { putShift(x.e, moveTo, x.deb, x.fin, x.note); }} style={{ ...b, background: "#E3F2FD", color: "#1565C0", marginLeft: 4 }}>Copier ici</button>
+                  <button disabled={!moveTo} onClick={function () { putShift(x.e, moveTo, x.deb, x.fin, x.note); delShift(x.key); setSel(moveTo); }} style={{ ...b, background: "#FFF3E0", color: "#E65100", marginLeft: 4 }}>Déplacer</button>
+                </span>}
+              </div>
+            );
+          })}
+          {selShifts.length === 0 && selDraft.length === 0 && <div style={{ fontSize: 12, color: "#9E9E9E", marginTop: 6 }}>Rien de placé ce jour-là.</div>}
+          {selDraft.map(function (it, idx) {
+            return (
+              <div key={"d" + idx} style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 4, border: "1px dashed #9E9E9E", borderRadius: 8, padding: "4px 6px", flexWrap: "wrap" }}>
+                <span style={{ fontSize: 12, color: "#616161" }}>Brouillon : {it.deb} → {it.fin} ({p27Hours(it.deb, it.fin)} h) {it.p}</span>
+                {!readOnly && <select defaultValue="" onChange={function (e) { placeDraft(sel, idx, e.target.value); }} style={inp}>
+                  <option value="">Placer…</option>
+                  {activeTeam.map(function (e) { return <option key={e.id} value={e.id}>{e.prenom || e.nom}</option>; })}
+                </select>}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {!readOnly && (
+        <div style={card}>
+          <div style={{ fontSize: 13, fontWeight: 800, color: "#2E7D32", marginBottom: 6 }}>🧩 Brouillon {year} à partir de {year - 1}</div>
+          <div style={{ fontSize: 12, color: "#616161", marginBottom: 6 }}>Reprend, jour pour jour (même jour de la semaine), les horaires de l'an dernier sans nom de personne. Tu choisis ensuite qui travaille. Les jours déjà placés ne sont pas touchés.</div>
+          <label style={{ fontSize: 12 }}>Hausse de fréquentation prévue : <input type="number" value={yd.coef || 0} onChange={function (e) { setCoef(Number(e.target.value)); }} style={{ ...inp, width: 60 }} /> % </label>
+          <button onClick={genDraft} style={{ ...b, background: "#2E7D32", color: "#fff", marginLeft: 8 }}>Préparer le brouillon</button>
+          {yd.gen && <span style={{ fontSize: 11, color: "#757575", marginLeft: 8 }}>préparé le {yd.gen}</span>}
+        </div>
+      )}
+
+      <div style={card}>
+        <div style={{ fontSize: 13, fontWeight: 800, color: "#E65100", marginBottom: 6 }}>📊 Fréquentation (export de Popina)</div>
+        <div style={{ fontSize: 12, color: "#616161", marginBottom: 6 }}>Colle ici une ligne par jour : date ; nombre d'entrées ; chiffre d'affaires (ex. 01/05/2026 ; 143 ; 2310,50). Chaque jour affichera ensuite « N-1 » avec les entrées de l'an dernier.</div>
+        <textarea value={freqTxt} onChange={function (e) { setFreqTxt(e.target.value); }} rows={3} style={{ width: "100%", boxSizing: "border-box", ...inp }} placeholder={"01/05/2026 ; 143 ; 2310,50\n02/05/2026 ; 98 ; 1500"} />
+        <button onClick={importFreq} disabled={!freqTxt.trim()} style={{ ...b, background: "#FFB300", color: "#fff", marginTop: 4 }}>Importer</button>
+        <span style={{ fontSize: 11, color: "#757575", marginLeft: 8 }}>{Object.keys(freq).length} jour(s) en mémoire</span>
+      </div>
+      {freqMsg && <div style={{ fontSize: 12, color: "#2E7D32", fontWeight: 700 }}>{freqMsg}</div>}
+    </div>
+  );
+}

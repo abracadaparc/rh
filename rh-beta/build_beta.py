@@ -123,7 +123,7 @@ html = must_replace(html, "{team.filter(e=>e.actif).map(e=>(\n              <but
 
 # 5. Nouvel onglet Planning 2027+ (premier onglet, ouvert par défaut)
 html = must_replace(html, 'const [dayLevels, setDayLevels, dReady] = useStorage("abr26_levels_v1", {});',
-                    'const [dayLevels, setDayLevels, dReady] = useStorage("abr26_levels_v1", {});\n  const [plan27, setPlan27] = useStorage("abr27_plan_v1", {});', 1)
+                    'const [dayLevels, setDayLevels, dReady] = useStorage("abr26_levels_v1", {});\n  const [plan27, setPlan27] = useStorage("abr27_plan_v1", {});\n  const [freq27, setFreq27] = useStorage("abr27_freq_v1", {});\n  const [draft27, setDraft27] = useStorage("abr27_draft_v2", {});', 1)
 # planning équipe (existant) : démarre sur Sally avec ses horaires de test, saison 2027
 SEED = json.load(open(os.path.join(HERE,"src","seed_sally.json"),encoding="utf-8"))["days"]
 SHIFTS = {}
@@ -140,9 +140,9 @@ html = must_replace(html, '  { start:"2026-04-18", end:"2026-05-04", label:"Vaca
 html = must_replace(html, 'const theo=emp.heures_mois/4.33,delta=h-theo;', 'const _ct=p27Contract(emp,fmtLocal(weeks[wi].mon)),theo=(_ct&&Number(_ct.hs)>0)?Number(_ct.hs):emp.heures_mois/4.33,delta=h-theo;', 1)
 
 html = must_replace(html, '    {id:"equipe_planning",icon:"📅",label:"Planning équipe"},\n',
-                    '    {id:"equipe_planning",icon:"📅",label:"Planning équipe"},\n    {id:"plan27",icon:"🎯",label:"Besoins 2027-29"},\n', 1)
+                    '    {id:"equipe_planning",icon:"📅",label:"Planning équipe"},\n    {id:"plan27",icon:"🗓️",label:"Années 2027+"},\n', 1)
 html = must_replace(html, '        {tab==="equipe_planning"&&<PlanningEquipeTab team={team} shifts={shifts} setShifts={setShifts} calEvents={calEvents} setCalEvents={setCalEvents}/>}\n        {tab==="mois_admin"',
-                    '        {tab==="plan27"&&<Planning27Tab team={team} setTeam={setTeam} plan={plan27} setPlan={setPlan27} shifts={shifts}/>}\n        {tab==="equipe_planning"&&<PlanningEquipeTab team={team} shifts={shifts} setShifts={setShifts} calEvents={calEvents} setCalEvents={setCalEvents}/>}\n        {tab==="mois_admin"', 1)
+                    '        {tab==="plan27"&&<AnneesTab team={team} shifts={shifts} setShifts={setShifts} freq={freq27} setFreq={setFreq27} draft={draft27} setDraft={setDraft27}/>}\n        {tab==="equipe_planning"&&<PlanningEquipeTab team={team} shifts={shifts} setShifts={setShifts} calEvents={calEvents} setCalEvents={setCalEvents}/>}\n        {tab==="mois_admin"', 1)
 html = must_replace(html, "function App() {", comp + "\n\nfunction App() {", 1)
 
 
