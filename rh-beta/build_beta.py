@@ -76,6 +76,19 @@ TEAM_BETA = """const TEAM_INIT = [
 ];"""
 html = html[:m.start()] + TEAM_BETA + html[m.end():]
 
+# 2b. Projet Firebase de TEST séparé (jamais la prod)
+OLD_CFG = {
+ 'apiKey:"AIzaSyCPE1KzlK-bnjlFIKh68TlOtmqK7PKwkvg"':'apiKey:"AIzaSyD15U0mPYc9psqZupe2yQjvnol14gJwCmg"',
+ 'authDomain:"abracadaparc-rh-5dd09.firebaseapp.com"':'authDomain:"abracadaparc-rh-test.firebaseapp.com"',
+ 'databaseURL:"https://abracadaparc-rh-5dd09-default-rtdb.europe-west1.firebasedatabase.app"':'databaseURL:"https://abracadaparc-rh-test-default-rtdb.europe-west1.firebasedatabase.app"',
+ 'projectId:"abracadaparc-rh-5dd09"':'projectId:"abracadaparc-rh-test"',
+ 'storageBucket:"abracadaparc-rh-5dd09.firebasestorage.app"':'storageBucket:"abracadaparc-rh-test.firebasestorage.app"',
+ 'messagingSenderId:"468321623779"':'messagingSenderId:"318894348867"',
+ 'appId:"1:468321623779:web:1dc21a8c981572d880efd6"':'appId:"1:318894348867:web:6ba8c500874d7602a052f6"',
+}
+for _o,_n in OLD_CFG.items():
+    html = must_replace(html, _o, _n, 2)
+
 # 3. Libellés et dates 2027
 html = must_replace(html, "AbracadaParc · Saison 2026", "AbracadaParc · BÊTA 2027+ (données de test)", 1)
 html = must_replace(html, 'new Date("2026-04-01T08:00")', 'new Date("2027-03-31T08:00")', 1)
