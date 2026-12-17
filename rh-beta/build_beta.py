@@ -89,6 +89,25 @@ OLD_CFG = {
 for _o,_n in OLD_CFG.items():
     html = must_replace(html, _o, _n, 2)
 
+# 2c. Corrections de l'outil (appliquées aussi à la version finale)
+html = must_replace(html, "const YEAR = 2026;", "const YEAR = Math.max(2026, new Date().getFullYear());", 2)
+html = must_replace(html, 'db.ref(ABR_ROOT+"" + path).set(obj);',
+  'db.ref(ABR_ROOT+"" + path).set(obj, function(err){ if (err) window.abrFbError(path, err); });', 1)
+html = must_replace(html, "    console.error('fbSave error:', e);",
+  "    console.error('fbSave error:', e); if (window.abrFbError) window.abrFbError(path, e);", 1)
+ERR_BANNER = """<script>
+window.abrFbError = function(path, err){
+  try {
+    var b = document.getElementById('abr-fb-error');
+    if (!b) { b = document.createElement('div'); b.id = 'abr-fb-error';
+      b.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#C62828;color:#fff;padding:10px 14px;border-radius:10px;font:13px sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.3)';
+      b.onclick = function(){ b.remove(); }; document.body.appendChild(b); }
+    b.textContent = "⚠️ Sauvegarde NON enregistrée (" + path + ") : " + (err && err.message ? err.message : err) + " — vos modifications risquent d'être perdues. Rechargez la page ou prévenez Vanessa. (cliquer pour fermer)";
+  } catch(e) {}
+};
+</script>"""
+html = html.replace("<head>", "<head>" + ERR_BANNER, 1)
+
 # 3. Libellés et dates 2027
 html = must_replace(html, "AbracadaParc · Saison 2026", "AbracadaParc · BÊTA 2027+ (données de test)", 1)
 html = must_replace(html, 'new Date("2026-04-01T08:00")', 'new Date("2027-03-31T08:00")', 1)
