@@ -84,6 +84,8 @@ html = must_replace(html, 'debut:"2026-04-01", fin:"2026-11-02", heures_mois:104
 html = must_replace(html, 'background:"linear-gradient(135deg,#1B5E20 0%,#2E7D32 60%,#388E3C 100%)",padding:"13px 20px 11px"',
                     'background:"linear-gradient(135deg,#E65100 0%,#EF6C00 60%,#F57C00 100%)",padding:"13px 20px 11px"', 1, "bandeau orange beta")
 
+html = must_replace(html, 'Saison 2026 · Goussainville (95)', 'BÊTA 2027+ (données de test) · Goussainville (95)', 1, "accueil")
+
 # 4. Accès : un contrat terminé n'apparaît plus dans la liste de connexion salarié
 html = must_replace(html, "{team.filter(e=>e.actif).map(e=>(\n              <button key={e.id} onClick={()=>{setSelEmp(e)",
                     "{team.filter(e=>e.actif&&(!e.fin||e.fin>=new Date().toISOString().slice(0,10))).map(e=>(\n              <button key={e.id} onClick={()=>{setSelEmp(e)", 1, "liste connexion")
