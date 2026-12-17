@@ -4909,11 +4909,11 @@ function fbOn(path, cb) {
 // ═══════════════════════════════════════════════════════════
 
 function calcCP(emp, shifts, season) {
-  const start = emp.debut > season.start ? emp.debut : season.start;
-  const end   = emp.fin   < season.end   ? emp.fin   : season.end;
+  const start = emp.debut || season.start; // CP : on compte depuis l'entrée réelle, pas depuis le début de saison
+  const end   = emp.fin || season.end;
   // ⚠️ CP légaux : acquis seulement après le mois TERMINÉ, pas sur les mois futurs
   const today = new Date();
-  const lastCompletedMonth = `${today.getFullYear()}-${String(today.getMonth()).padStart(2,"0")}`;
+  const _pm = new Date(today.getFullYear(), today.getMonth() - 1, 1); const lastCompletedMonth = (emp.fin && emp.fin < `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,"0")}-01`) ? emp.fin.slice(0,7) : `${_pm.getFullYear()}-${String(_pm.getMonth()+1).padStart(2,"0")}`;
   // today.getMonth() = mois actuel (0-based) → mois précédent = getMonth() sans +1
 
   const months = new Set();
@@ -4929,7 +4929,7 @@ function calcCP(emp, shifts, season) {
     }
     if (sh.type === "conges") pris++;
   });
-  const acquis = Math.round(months.size * 2.5 * 10) / 10;
+  const acquis = Math.round((months.size * 2.5 + Number(emp.cp_acquis_initial || 0)) * 10) / 10;
   const ajustement = Number(emp.cp_ajustement || 0);
   const total_pris = pris + ajustement;
   const restants = Math.round((acquis - total_pris) * 10) / 10;
