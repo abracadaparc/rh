@@ -5,7 +5,7 @@ La production n'est JAMAIS modifiée. Relancer ce script après toute évolution
 pour re-synchroniser la beta :   python3 rh-beta/build_beta.py
 Chaque remplacement est vérifié : le script s'arrête si un motif attendu est introuvable.
 """
-import os, re, sys
+import os, re, sys, json
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "..", "index.html")
@@ -122,14 +122,27 @@ html = must_replace(html, "{team.filter(e=>e.actif).map(e=>(\n              <but
                     "{team.filter(e=>e.actif&&(!e.fin||e.fin>=new Date().toISOString().slice(0,10))).map(e=>(\n              <button key={e.id} onClick={()=>{setSelEmp(e)", 1, "liste connexion")
 
 # 5. Nouvel onglet Planning 2027+ (premier onglet, ouvert par défaut)
-html = must_replace(html, 'const [tab,          setTab]          = useState("equipe_planning");',
-                    'const [tab,          setTab]          = useState("plan27");', 1)
 html = must_replace(html, 'const [dayLevels, setDayLevels, dReady] = useStorage("abr26_levels_v1", {});',
-                    'const [dayLevels, setDayLevels, dReady] = useStorage("abr26_levels_v1", {});\n  const [plan27, setPlan27] = useStorage("abr27_plan_v1", ' + open(os.path.join(HERE,"src","seed_sally.json"),encoding="utf-8").read() + ');', 1)
-html = must_replace(html, '  const TABS=[\n    {id:"equipe_planning"',
-                    '  const TABS=[\n    {id:"plan27",icon:"📆",label:"Planning 2027+"},\n    {id:"equipe_planning"', 1)
+                    'const [dayLevels, setDayLevels, dReady] = useStorage("abr26_levels_v1", {});\n  const [plan27, setPlan27] = useStorage("abr27_plan_v1", {});', 1)
+# planning équipe (existant) : démarre sur Sally avec ses horaires de test, saison 2027
+SEED = json.load(open(os.path.join(HERE,"src","seed_sally.json"),encoding="utf-8"))["days"]
+SHIFTS = {}
+for _ds, _it in SEED.items():
+    _x = _it[0]
+    SHIFTS["sally_"+_ds] = {"type":"travail","deb":_x["deb"],"fin":_x["fin"],"h":_x["h"],"note":_x["p"]}
+html = must_replace(html, 'useStorage("abr26_shifts_v4", {});', 'useStorage("abr26_shifts_v4", ' + json.dumps(SHIFTS, separators=(",",":")) + ');', 1)
+html = must_replace(html, 'const SEASON_START = "2026-04-01";', 'const SEASON_START = "2027-03-31";', 1)
+html = must_replace(html, 'const SEASON_END   = "2026-11-02";', 'const SEASON_END   = "2027-11-07";', 1)
+html = must_replace(html, 'const PUBLIC_HOLIDAYS_100 = ["2026-05-01"];', 'const PUBLIC_HOLIDAYS_100 = ["2027-05-01"];', 1)
+html = must_replace(html, '  { start:"2026-04-18", end:"2026-05-04", label:"Vacances Printemps" },\n  { start:"2026-07-04", end:"2026-08-31", label:"Grandes Vacances" },\n  { start:"2026-10-17", end:"2026-11-02", label:"Vacances Toussaint" },'.replace("\\n","\n"),
+  '  { start:"2027-04-03", end:"2027-04-19", label:"Vacances Printemps" },\n  { start:"2027-07-03", end:"2027-09-01", label:"Grandes Vacances" },\n  { start:"2027-10-23", end:"2027-11-08", label:"Vacances Toussaint" },'.replace("\\n","\n"), 1, "vacances 2027 zone C")
+# heures attendues par semaine : celles du contrat/avenant en vigueur (sinon heures_mois / 4,33)
+html = must_replace(html, 'const theo=emp.heures_mois/4.33,delta=h-theo;', 'const _ct=p27Contract(emp,fmtLocal(weeks[wi].mon)),theo=(_ct&&Number(_ct.hs)>0)?Number(_ct.hs):emp.heures_mois/4.33,delta=h-theo;', 1)
+
+html = must_replace(html, '    {id:"equipe_planning",icon:"📅",label:"Planning équipe"},\n',
+                    '    {id:"equipe_planning",icon:"📅",label:"Planning équipe"},\n    {id:"plan27",icon:"🎯",label:"Besoins 2027-29"},\n', 1)
 html = must_replace(html, '        {tab==="equipe_planning"&&<PlanningEquipeTab team={team} shifts={shifts} setShifts={setShifts} calEvents={calEvents} setCalEvents={setCalEvents}/>}\n        {tab==="mois_admin"',
-                    '        {tab==="plan27"&&<Planning27Tab team={team} setTeam={setTeam} plan={plan27} setPlan={setPlan27}/>}\n        {tab==="equipe_planning"&&<PlanningEquipeTab team={team} shifts={shifts} setShifts={setShifts} calEvents={calEvents} setCalEvents={setCalEvents}/>}\n        {tab==="mois_admin"', 1)
+                    '        {tab==="plan27"&&<Planning27Tab team={team} setTeam={setTeam} plan={plan27} setPlan={setPlan27} shifts={shifts}/>}\n        {tab==="equipe_planning"&&<PlanningEquipeTab team={team} shifts={shifts} setShifts={setShifts} calEvents={calEvents} setCalEvents={setCalEvents}/>}\n        {tab==="mois_admin"', 1)
 html = must_replace(html, "function App() {", comp + "\n\nfunction App() {", 1)
 
 # 6. Titre de l'onglet navigateur

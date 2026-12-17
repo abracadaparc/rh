@@ -107,13 +107,25 @@ function AvenantsPanel({ team, setTeam, year }) {
   );
 }
 
-function Planning27Tab({ team, setTeam, plan, setPlan }) {
+function Planning27Tab({ team, setTeam, plan, setPlan, shifts }) {
+  const readOnly = !!shifts;
   const [year, setYear] = useState(2027);
   const [month, setMonth] = useState(3);
   const [sel, setSel] = useState(null);
 
   const cfg = p27Cfg(plan, year);
-  const days = plan.days || {};
+  // Mode lecture : les horaires viennent de l'onglet « Planning équipe » (shifts) ; sinon, plan interne (page de démo)
+  const days = React.useMemo(() => {
+    if (!shifts) return plan.days || {};
+    const o = {};
+    Object.keys(shifts).forEach(k => {
+      const i = k.lastIndexOf("_"); if (i < 0) return;
+      const sh = shifts[k]; if (!sh || sh.type !== "travail") return;
+      const ds = k.slice(i+1); const e = k.slice(0, i);
+      (o[ds] = o[ds] || []).push({ e: e, s: "J", h: Number(sh.h) || 0, deb: sh.deb, fin: sh.fin, p: sh.note || "", m: 0 });
+    });
+    return o;
+  }, [shifts, plan]);
   const mascotMax = Number(plan.mascotMax || 40);
   const excl = plan.mascotExclu || {};
 
@@ -255,7 +267,7 @@ function Planning27Tab({ team, setTeam, plan, setPlan }) {
   return (
     <div>
       <div style={{ display:"flex", alignItems:"center", gap:10, flexWrap:"wrap", marginBottom:12 }}>
-        <span style={{ fontSize:15, fontWeight:800, color:"#2E7D32" }}>📆 Planning pluriannuel</span>
+        <span style={{ fontSize:15, fontWeight:800, color:"#2E7D32" }}>🎯 {readOnly ? "Besoins 2027-2029 comparés au planning" : "Planning pluriannuel"}</span>
         {[2027, 2028, 2029].map(y => (
           <button key={y} onClick={() => { setYear(y); setSel(null); }} style={{ ...S.btn, ...(year===y ? S.btnG : S.btnS), padding:"6px 14px" }}>{y}</button>
         ))}
@@ -368,11 +380,19 @@ function Planning27Tab({ team, setTeam, plan, setPlan }) {
             <div style={{ display:"flex", gap:8, alignItems:"center", fontSize:12 }}>
               <label>Besoin (personnes) :</label>
               <input type="number" min="0" value={selNeed === null ? "" : selNeed} onChange={e => setNeed(sel, e.target.value)} style={{ ...S.inp, width:70, padding:"4px 8px" }} />
-              <button onClick={() => suggestMascot(sel)} style={{ ...S.btn, ...S.btnS, padding:"5px 10px", fontSize:11 }}>🌳 Suggérer la mascotte (20 min)</button>
+              {!readOnly && <button onClick={() => suggestMascot(sel)} style={{ ...S.btn, ...S.btnS, padding:"5px 10px", fontSize:11 }}>🌳 Suggérer la mascotte (20 min)</button>}
             </div>
           </div>
-          {empsOn(sel).length === 0 && <div style={{ fontSize:12, color:"#9E9E9E" }}>Personne sous contrat ce jour-là. Vérifiez les dates de contrat dans l'onglet Équipe.</div>}
-          {empsOn(sel).map(e => (
+          {readOnly && <div style={{ fontSize:11, color:"#9E9E9E", marginBottom:6 }}>Lecture seule : pour placer ou modifier les horaires, utilisez l'onglet « Planning équipe ».</div>}
+          {readOnly && selItems.map((it, i) => (
+            <div key={"ro"+i} style={{ display:"flex", alignItems:"center", gap:8, fontSize:12, marginTop:4 }}>
+              <span style={{ background: colorOf(it.e), color:"#fff", borderRadius:5, padding:"2px 8px", minWidth:90 }}>{nameOf(it.e)}</span>
+              <span>{it.deb || "?"} → {it.fin || "?"} · {it.h} h</span>
+              <span style={{ color:"#9E9E9E" }}>{it.p}</span>
+            </div>
+          ))}
+          {!readOnly && empsOn(sel).length === 0 && <div style={{ fontSize:12, color:"#9E9E9E" }}>Personne sous contrat ce jour-là. Vérifiez les dates de contrat dans l'onglet Équipe.</div>}
+          {!readOnly && empsOn(sel).map(e => (
             <div key={e.id} style={{ display:"flex", alignItems:"center", gap:6, flexWrap:"wrap", padding:"5px 0", borderTop:"1px solid #F1F8E9" }}>
               <span style={{ width:14, height:14, borderRadius:"50%", background:e.color, display:"inline-block" }}></span>
               <b style={{ minWidth:80, fontSize:12 }}>{e.prenom || e.nom}</b>
@@ -382,8 +402,8 @@ function Planning27Tab({ team, setTeam, plan, setPlan }) {
               })}
             </div>
           ))}
-          {selItems.length > 0 && <div style={{ ...S.lbl, marginTop:10 }}>Détail des postes</div>}
-          {selItems.map((it, i) => (
+          {!readOnly && selItems.length > 0 && <div style={{ ...S.lbl, marginTop:10 }}>Détail des postes</div>}
+          {!readOnly && selItems.map((it, i) => (
             <div key={i} style={{ display:"flex", alignItems:"center", gap:6, flexWrap:"wrap", fontSize:12, marginTop:4 }}>
               <span style={{ background: colorOf(it.e), color:"#fff", borderRadius:5, padding:"2px 8px", minWidth:110 }}>{P27_SLOTS[it.s] ? P27_SLOTS[it.s].ic : ""} {nameOf(it.e)}</span>
               <input type="time" value={it.deb || ""} onChange={e => patchItem(sel, i, { deb: e.target.value, h: p27Hours(e.target.value, it.fin) || it.h })} style={{ ...S.inp, width:96, padding:"4px 6px" }} />
