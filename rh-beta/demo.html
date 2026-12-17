@@ -837,7 +837,7 @@ function AnneesTab(props) {
       setHist({ shifts: out, team: ht, status: "historique 2026 chargé (" + ht.length + " salariés, noms remplacés)" });
     }).catch(function () { setHist({ shifts: {}, team: [], status: "historique 2026 indisponible" }); });
   }, []);
-  var fullTeam = team.concat(hist.team);
+  var fullTeam = team.concat(hist.team.filter(function (h) { return !team.some(function (t) { return t.id === h.id; }); }));
   var allShifts = React.useMemo(function () { return Object.assign({}, hist.shifts, shifts); }, [hist, shifts]);
 
   // Vacances scolaires officielles (zone C), mises à jour automatiquement quand l'État les publie
@@ -1090,6 +1090,32 @@ function AnneesTab(props) {
     </div>
   );
 }
+
+
+// Import UNIQUE du planning 2026 de la production dans la bêta, noms remplacés ("Salarié 1"…), sans aucune donnée personnelle.
+window.abrImport2026 = function (setTeam, setShifts, done) {
+  var B = "https://abracadaparc-rh-5dd09-default-rtdb.europe-west1.firebasedatabase.app/abracadaparc/";
+  function get(k) { return fetch(B + k + ".json").then(function (r) { return r.json(); }).then(function (v) { return typeof v === "string" ? JSON.parse(v) : v; }); }
+  return Promise.all([get("abr26_shifts_v4"), get("abr26_team_v2")]).then(function (res) {
+    var sh = res[0] || {}, tm = res[1] || {};
+    var list = (Array.isArray(tm) ? tm : Object.keys(tm).map(function (k) { return tm[k]; })).filter(function (e) { return e && e.id; })
+      .sort(function (a, b) { return String(a.debut).localeCompare(String(b.debut)); });
+    var map = {}, ht = [];
+    list.forEach(function (e, i) {
+      var id = "h26_" + (i + 1); map[e.id] = id;
+      ht.push({ id: id, prenom: "Salarié " + (i + 1), nom: "", color: e.color || "#9E9E9E", actif: true, hist26: true, debut: e.debut || "2026-01-01", fin: e.fin || "2026-12-31", contrat: "Historique 2026", poste: "Polyvalent", heures_mois: 0, avenants: [] });
+    });
+    var out = {};
+    Object.keys(sh).forEach(function (k) {
+      var ds = k.slice(-10), eid = k.slice(0, -11);
+      if (!map[eid] || !sh[k] || !sh[k].type) return;
+      out[map[eid] + "_" + ds] = { type: sh[k].type, deb: sh[k].deb, fin: sh[k].fin, h: sh[k].h };
+    });
+    setTeam(function (p) { var base = (p || []).filter(function (e) { return !(e && e.hist26); }); return base.concat(ht); });
+    setShifts(function (p) { return Object.assign({}, p || {}, out); });
+    if (done) done(ht.length, Object.keys(out).length);
+  });
+};
 
 const DEMO_TEAM = [
   { id:"sally", prenom:"Sally", nom:"", color:"#F9A825", actif:true, contrat:"CDD (à définir)", debut:"2027-01-01", fin:"2027-11-07",

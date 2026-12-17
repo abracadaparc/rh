@@ -123,7 +123,7 @@ html = must_replace(html, "{team.filter(e=>e.actif).map(e=>(\n              <but
 
 # 5. Nouvel onglet Planning 2027+ (premier onglet, ouvert par défaut)
 html = must_replace(html, 'const [dayLevels, setDayLevels, dReady] = useStorage("abr26_levels_v1", {});',
-                    'const [dayLevels, setDayLevels, dReady] = useStorage("abr26_levels_v1", {});\n  const [plan27, setPlan27] = useStorage("abr27_plan_v1", {});\n  const [freq27, setFreq27] = useStorage("abr27_freq_v1", {});\n  const [draft27, setDraft27] = useStorage("abr27_draft_v2", {});', 1)
+                    'const [dayLevels, setDayLevels, dReady] = useStorage("abr26_levels_v1", {});\n  const [plan27, setPlan27] = useStorage("abr27_plan_v1", {});\n  const [freq27, setFreq27] = useStorage("abr27_freq_v1", {});\n  const [draft27, setDraft27] = useStorage("abr27_draft_v2", {});\n  React.useEffect(() => { if (!tReady || !sReady) return; if ((team || []).some(e => e && e.hist26)) return; if (window.abrImport2026) window.abrImport2026(setTeam, setShifts); }, [tReady, sReady]);', 1)
 # planning équipe (existant) : démarre sur Sally avec ses horaires de test, saison 2027
 SEED = json.load(open(os.path.join(HERE,"src","seed_sally.json"),encoding="utf-8"))["days"]
 SHIFTS = {}
@@ -141,6 +141,8 @@ html = must_replace(html, 'const theo=emp.heures_mois/4.33,delta=h-theo;', 'cons
 
 html = must_replace(html, '    {id:"equipe_planning",icon:"📅",label:"Planning équipe"},\n',
                     '    {id:"equipe_planning",icon:"📅",label:"Planning équipe"},\n    {id:"plan27",icon:"🗓️",label:"Années 2027+"},\n', 1)
+html = must_replace(html, "      return next;\n    });\n  }, [setShiftsRaw]);\n  const undoShift", "      return next;\n    });\n  }, [setShiftsRaw]);\n  React.useEffect(() => { if (!tReady || !sReady) return; if ((team || []).some(e => e && e.hist26)) return; if (window.abrImport2026) window.abrImport2026(setTeam, setShifts); }, [tReady, sReady, (team || []).length]);\n  const undoShift", 1)
+html = must_replace(html, 'const activeTeam=team.filter(e=>e.actif);\n  const displayTeam=filterEmp==="equipe"?activeTeam', 'const activeTeam=team.filter(e=>e.actif&&(!e.hist26||(e.debut<=fmtLocal(week[6])&&e.fin>=fmtLocal(week[0]))));\n  const displayTeam=filterEmp==="equipe"?activeTeam', 1)
 html = must_replace(html, '        {tab==="equipe_planning"&&<PlanningEquipeTab team={team} shifts={shifts} setShifts={setShifts} calEvents={calEvents} setCalEvents={setCalEvents}/>}\n        {tab==="mois_admin"',
                     '        {tab==="plan27"&&<AnneesTab team={team} shifts={shifts} setShifts={setShifts} freq={freq27} setFreq={setFreq27} draft={draft27} setDraft={setDraft27}/>}\n        {tab==="equipe_planning"&&<PlanningEquipeTab team={team} shifts={shifts} setShifts={setShifts} calEvents={calEvents} setCalEvents={setCalEvents}/>}\n        {tab==="mois_admin"', 1)
 html = must_replace(html, "function App() {", comp + "\n\nfunction App() {", 1)
