@@ -9060,6 +9060,94 @@ function annParseDate(s) {
 function annShiftDate(ds, days) { var d = new Date(ds + "T12:00"); d.setDate(d.getDate() + days); return fmtLocal(d); }
 function annLabel(ds) { return new Date(ds + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); }
 
+var BIL_MONTHS = ["", "Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
+
+function BilanSection(props) {
+  var year = props.year, freq = props.freq, shifts = props.shifts;
+  var _r = React.useState(function () { try { return Number(localStorage.getItem("abr_rate27")) || 15; } catch (e) { return 15; } }), rate = _r[0], setRate = _r[1];
+  function changeRate(v) { setRate(v); try { localStorage.setItem("abr_rate27", String(v)); } catch (e) {} }
+  function agg(y, m) {
+    var pre = y + "-" + (m < 10 ? "0" : "") + m + "-", e = 0, ca = 0, h = 0, d = 0, hasF = false, hasH = false;
+    Object.keys(freq).forEach(function (k) { if (k.indexOf(pre) === 0) { e += freq[k].e || 0; ca += freq[k].ca || 0; d++; hasF = true; } });
+    Object.keys(shifts).forEach(function (k) { var sh = shifts[k]; if (sh && sh.type === "travail" && k.slice(-10).indexOf(pre) === 0) { h += Number(sh.h) || 0; hasH = true; } });
+    return { e: e, ca: ca, h: h, d: d, hasF: hasF, hasH: hasH, cost: h * rate };
+  }
+  function delta(a, b) { if (!b) return null; return Math.round((a / b - 1) * 100); }
+  function col(dl) { if (dl === null) return "#F5F5F5"; if (dl >= 3) return "#C8E6C9"; if (dl <= -3) return "#FFCDD2"; return "#FFF9C4"; }
+  function cell(val, dl, suffix) {
+    return <td style={{ padding: "6px 8px", textAlign: "right", background: col(dl), borderBottom: "1px solid #EEE", whiteSpace: "nowrap" }}>
+      <b>{val}</b>{dl !== null && <span style={{ fontSize: 10, color: dl >= 3 ? "#2E7D32" : (dl <= -3 ? "#C62828" : "#8D6E00"), marginLeft: 4 }}>{dl > 0 ? "+" : ""}{dl} %{suffix || ""}</span>}
+    </td>;
+  }
+  var months = [3, 4, 5, 6, 7, 8, 9, 10, 11];
+  var rows = months.map(function (m) { return { m: m, a: agg(year, m), b: agg(year - 1, m), c: agg(year - 2, m) }; });
+  var lastData = null;
+  rows.forEach(function (r) { if (r.a.hasF) lastData = r; });
+  var summary = "Aucune fréquentation enregistrée pour " + year + " : le bilan se remplit dès que tu importes tes entrées Popina du mois.";
+  if (lastData) {
+    var de = delta(lastData.a.e, lastData.b.e), dc = delta(lastData.a.ca, lastData.b.ca);
+    summary = BIL_MONTHS[lastData.m] + " " + year + " : " + lastData.a.e + " entrées";
+    if (de !== null) summary += " (" + (de >= 0 ? "+" : "") + de + " % vs " + (year - 1) + ")";
+    summary += ", " + Math.round(lastData.a.ca) + " € de CA";
+    if (dc !== null) summary += " (" + (dc >= 0 ? "+" : "") + dc + " %)";
+    if (lastData.a.hasH && lastData.a.ca > 0) summary += ". Personnel placé : " + Math.round(lastData.a.h) + " h ≈ " + Math.round(lastData.a.cost) + " € soit " + Math.round(lastData.a.cost / lastData.a.ca * 100) + " % du CA.";
+    if (de !== null && de <= -3) summary += " Tu es en dessous de l'an dernier : les mois suivants, regarde les jours où il y avait des groupes et la météo avant d'ajouter du personnel.";
+    if (de !== null && de >= 3 && lastData.a.hasH && lastData.b.hasH && lastData.a.h > lastData.b.h * (1 + de / 100)) summary += " Attention : les heures augmentent plus vite que la fréquentation.";
+  }
+  var groupRows = Object.keys(freq).filter(function (k) { return freq[k].g && (k.slice(0, 4) === String(year) || k.slice(0, 4) === String(year - 1)); }).sort();
+  var th = { padding: "6px 8px", textAlign: "right", background: "#ECEFF1", fontSize: 11, whiteSpace: "nowrap" };
+  return (
+    <div style={{ background: "#fff", border: "1px solid #CFD8DC", borderRadius: 14, padding: 16, marginBottom: 18 }}>
+      <div style={{ fontSize: 13, fontWeight: 800, color: "#37474F", marginBottom: 4 }}>📈 Bilan {year} par mois, comparé à {year - 1} et {year - 2}</div>
+      <div style={{ fontSize: 12, padding: 8, borderRadius: 8, background: "#E3F2FD", color: "#0D47A1", marginBottom: 8 }}>{summary}</div>
+      <label style={{ fontSize: 12 }}>Coût horaire chargé estimé (€/h) : <input type="number" value={rate} onChange={function (e) { changeRate(Number(e.target.value) || 0); }} style={{ width: 60, padding: 4, borderRadius: 6, border: "1px solid #B0BEC5" }} /></label>
+      <span style={{ fontSize: 11, color: "#757575", marginLeft: 8 }}>estimation à ajuster avec Endrix ; sert seulement à comparer.</span>
+      <div style={{ overflowX: "auto", marginTop: 8 }}>
+        <table style={{ borderCollapse: "collapse", fontSize: 12, width: "100%" }}>
+          <thead><tr>
+            <th style={{ ...th, textAlign: "left" }}>Mois</th>
+            <th style={th}>Entrées {year}</th><th style={th}>Entrées {year - 1}</th><th style={th}>Entrées {year - 2}</th>
+            <th style={th}>CA {year}</th><th style={th}>CA {year - 1}</th>
+            <th style={th}>Heures {year}</th><th style={th}>Coût perso {year}</th><th style={th}>Perso / CA</th>
+          </tr></thead>
+          <tbody>
+            {rows.map(function (r) {
+              var de = r.a.hasF ? delta(r.a.e, r.b.e) : null, dc = r.a.hasF ? delta(r.a.ca, r.b.ca) : null;
+              var ratio = r.a.hasF && r.a.hasH && r.a.ca > 0 ? Math.round(r.a.cost / r.a.ca * 100) : null, ratioB = r.b.hasH && r.b.ca > 0 ? Math.round(r.b.cost / r.b.ca * 100) : null;
+              var dr = ratio !== null && ratioB ? -(ratio - ratioB) * 3 : null;
+              var dh = r.a.hasH && r.b.hasH ? delta(r.a.h, r.b.h) : null;
+              return (
+                <tr key={r.m}>
+                  <td style={{ padding: "6px 8px", fontWeight: 700, borderBottom: "1px solid #EEE" }}>{BIL_MONTHS[r.m]}</td>
+                  {cell(r.a.hasF ? r.a.e : "—", de)}
+                  <td style={{ padding: "6px 8px", textAlign: "right", color: "#757575", borderBottom: "1px solid #EEE" }}>{r.b.hasF ? r.b.e : "—"}</td>
+                  <td style={{ padding: "6px 8px", textAlign: "right", color: "#757575", borderBottom: "1px solid #EEE" }}>{r.c.hasF ? r.c.e : "—"}</td>
+                  {cell(r.a.hasF ? Math.round(r.a.ca) + " €" : "—", dc)}
+                  <td style={{ padding: "6px 8px", textAlign: "right", color: "#757575", borderBottom: "1px solid #EEE" }}>{r.b.hasF ? Math.round(r.b.ca) + " €" : "—"}</td>
+                  <td style={{ padding: "6px 8px", textAlign: "right", borderBottom: "1px solid #EEE" }}>{r.a.hasH ? Math.round(r.a.h) + " h" : "—"}{dh !== null && <span style={{ fontSize: 10, color: "#757575", marginLeft: 4 }}>({dh > 0 ? "+" : ""}{dh} %)</span>}</td>
+                  <td style={{ padding: "6px 8px", textAlign: "right", borderBottom: "1px solid #EEE" }}>{r.a.hasH ? Math.round(r.a.cost) + " €" : "—"}</td>
+                  {cell(ratio !== null ? ratio + " %" : "—", dr)}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div style={{ fontSize: 11, color: "#757575", marginTop: 6 }}>Vert : mieux que l'an dernier (+3 % ou plus). Rouge : en retrait (−3 % ou moins). Jaune : stable. Pour « Perso / CA », vert = la part du personnel baisse.</div>
+      {groupRows.length > 0 && (
+        <div style={{ marginTop: 10 }}>
+          <div style={{ fontSize: 12, fontWeight: 800, color: "#37474F", marginBottom: 4 }}>👥 Jours avec groupes</div>
+          <div style={{ fontSize: 12 }}>
+            {groupRows.map(function (k) {
+              return <div key={k} style={{ padding: "3px 0", borderBottom: "1px solid #F0F0F0" }}>{annLabel(k)} : <b>{freq[k].g}</b>{freq[k].e ? " · " + freq[k].e + " entrées" : ""}{freq[k].ca ? " · " + Math.round(freq[k].ca) + " €" : ""}</div>;
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function AnneesTab(props) {
   var team = props.team, shifts = props.shifts, setShifts = props.setShifts;
   var freq = props.freq, setFreq = props.setFreq, draft = props.draft, setDraft = props.setDraft;
@@ -9176,7 +9264,7 @@ function AnneesTab(props) {
     lines.forEach(function (ln) {
       var p = ln.split(/[;\t]/); if (p.length < 2) p = ln.split(",");
       var d = annParseDate(p[0]); if (!d) return;
-      n[d] = { e: Math.round(annParseNum(p[1])), ca: p.length > 2 ? annParseNum(p[2]) : 0, p: p.length > 3 ? Math.round(annParseNum(p[3])) : 0 }; c++;
+      n[d] = { e: Math.round(annParseNum(p[1])), ca: p.length > 2 ? annParseNum(p[2]) : 0, p: p.length > 3 ? Math.round(annParseNum(p[3])) : 0, g: p.length > 4 ? String(p[4]).trim() : "" }; c++;
     });
     setFreq(n); setFreqMsg(c + " jour(s) importés (date ; entrées ; CA)"); setFreqTxt("");
   }
@@ -9296,6 +9384,7 @@ function AnneesTab(props) {
             <div style={{ fontSize: 12, margin: "6px 0", padding: 8, borderRadius: 8, background: "#FFF3E0", color: "#BF360C" }}>
               <div>📊 {ad.text}</div>
               {ad.rule && <div style={{ fontWeight: 700, marginTop: 4 }}>💡 {ad.rule}</div>}
+              {freq[annShiftDate(sel, -364)] && freq[annShiftDate(sel, -364)].g && <div style={{ marginTop: 4 }}>👥 Groupes l'an dernier : {freq[annShiftDate(sel, -364)].g}</div>}
             </div>); })()}
           {selShifts.map(function (x) {
             return (
@@ -9338,9 +9427,11 @@ function AnneesTab(props) {
         </div>
       )}
 
+      <BilanSection year={year} freq={freq} shifts={allShifts} />
+
       <div style={card}>
         <div style={{ fontSize: 13, fontWeight: 800, color: "#E65100", marginBottom: 6 }}>📊 Fréquentation (export de Popina)</div>
-        <div style={{ fontSize: 12, color: "#616161", marginBottom: 6 }}>Colle ici une ligne par jour : date ; entrées ; chiffre d'affaires ; (facultatif) nombre de personnes en poste, utile pour 2025 (ex. 01/05/2025 ; 120 ; 1900 ; 3). Chaque jour affichera ensuite « N-1 » avec les entrées de l'an dernier.</div>
+        <div style={{ fontSize: 12, color: "#616161", marginBottom: 6 }}>Colle ici une ligne par jour : date ; entrées ; chiffre d'affaires ; (facultatif) nombre de personnes en poste, utile pour 2025 (ex. 01/05/2025 ; 120 ; 1900 ; 3). Cinquième colonne facultative : les groupes du jour, ex. 2x50 ou 1x250 (01/05/2025 ; 120 ; 1900 ; 3 ; 2x50). Chaque jour affichera ensuite « N-1 » avec les entrées de l'an dernier.</div>
         <textarea value={freqTxt} onChange={function (e) { setFreqTxt(e.target.value); }} rows={3} style={{ width: "100%", boxSizing: "border-box", ...inp }} placeholder={"01/05/2026 ; 143 ; 2310,50\n02/05/2026 ; 98 ; 1500"} />
         <button onClick={importFreq} disabled={!freqTxt.trim()} style={{ ...b, background: "#FFB300", color: "#fff", marginTop: 4 }}>Importer</button>
         <span style={{ fontSize: 11, color: "#757575", marginLeft: 8 }}>{Object.keys(freq).length} jour(s) en mémoire</span>
