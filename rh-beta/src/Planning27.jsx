@@ -644,6 +644,22 @@ function BilanSection(props) {
   }
   var months = [3, 4, 5, 6, 7, 8, 9, 10, 11];
   var rows = months.map(function (m) { return { m: m, a: agg(year, m), b: agg(year - 1, m), c: agg(year - 2, m) }; });
+  var prevTotal = 0; rows.forEach(function (r) { prevTotal += r.b.ca; });
+  var _o = React.useState(function () { try { return Number(localStorage.getItem("abr_obj_" + year)) || 0; } catch (e) { return 0; } }), objState = _o[0], setObjState = _o[1];
+  var target = objState || (prevTotal ? Math.round(prevTotal * 1.1 / 1000) * 1000 : 0);
+  function changeObj(v) { setObjState(v); try { localStorage.setItem("abr_obj_" + year, String(v)); } catch (e) {} }
+  var cumA = 0, cumObj = 0, lastIdx = -1;
+  rows.forEach(function (r, i) {
+    r.obj = prevTotal ? target * r.b.ca / prevTotal : 0;
+    if (r.a.hasF) lastIdx = i;
+  });
+  rows.forEach(function (r, i) { if (i <= lastIdx) { cumA += r.a.ca; cumObj += r.obj; } });
+  var remainObj = 0; rows.forEach(function (r, i) { if (i > lastIdx) remainObj += r.obj; });
+  var objLine = "";
+  if (target && lastIdx >= 0) {
+    var pct = cumObj ? Math.round(cumA / cumObj * 100) : 0, left = target - cumA;
+    objLine = "Depuis l'ouverture : " + Math.round(cumA) + " € pour " + Math.round(cumObj) + " € visés à ce stade (" + pct + " %). " + (pct >= 100 ? "Tu es en avance sur ton objectif." : "Il manque " + Math.round(cumObj - cumA) + " €.") + " Reste " + Math.round(left) + " € à faire sur l'année" + (remainObj > 0 ? ", soit " + Math.round(left / remainObj * 100) + " % de ce qui était prévu sur les mois restants." : ".");
+  }
   var lastData = null;
   rows.forEach(function (r) { if (r.a.hasF) lastData = r; });
   var summary = "Aucune fréquentation enregistrée pour " + year + " : le bilan se remplit dès que tu importes tes entrées Popina du mois.";
@@ -665,13 +681,18 @@ function BilanSection(props) {
       <div style={{ fontSize: 12, padding: 8, borderRadius: 8, background: "#E3F2FD", color: "#0D47A1", marginBottom: 8 }}>{summary}</div>
       <label style={{ fontSize: 12 }}>Coût horaire chargé estimé (€/h) : <input type="number" value={rate} onChange={function (e) { changeRate(Number(e.target.value) || 0); }} style={{ width: 60, padding: 4, borderRadius: 6, border: "1px solid #B0BEC5" }} /></label>
       <span style={{ fontSize: 11, color: "#757575", marginLeft: 8 }}>estimation à ajuster avec Endrix ; sert seulement à comparer.</span>
+      <div style={{ marginTop: 8 }}>
+        <label style={{ fontSize: 12, fontWeight: 700 }}>🎯 Objectif de CA {year} (€) : <input type="number" value={target} onChange={function (e) { changeObj(Number(e.target.value) || 0); }} style={{ width: 100, padding: 4, borderRadius: 6, border: "1px solid #B0BEC5" }} /></label>
+        <span style={{ fontSize: 11, color: "#757575", marginLeft: 8 }}>{prevTotal ? "Par défaut : " + Math.round(prevTotal) + " € réalisés en " + (year - 1) + " + 10 %. Réparti sur les mois comme l'an dernier." : "Importe la fréquentation de l'an dernier pour répartir l'objectif par mois."}</span>
+        {objLine && <div style={{ fontSize: 12, padding: 8, borderRadius: 8, background: "#F3E5F5", color: "#4A148C", marginTop: 6 }}>{objLine}</div>}
+      </div>
       <div style={{ overflowX: "auto", marginTop: 8 }}>
         <table style={{ borderCollapse: "collapse", fontSize: 12, width: "100%" }}>
           <thead><tr>
             <th style={{ ...th, textAlign: "left" }}>Mois</th>
             <th style={th}>Entrées {year}</th><th style={th}>Entrées {year - 1}</th><th style={th}>Entrées {year - 2}</th>
             <th style={th}>CA {year}</th><th style={th}>CA {year - 1}</th>
-            <th style={th}>Heures {year}</th><th style={th}>Coût perso {year}</th><th style={th}>Perso / CA</th>
+            <th style={th}>Objectif CA</th><th style={th}>Atteint</th><th style={th}>Heures {year}</th><th style={th}>Coût perso {year}</th><th style={th}>Perso / CA</th>
           </tr></thead>
           <tbody>
             {rows.map(function (r) {
@@ -687,6 +708,8 @@ function BilanSection(props) {
                   <td style={{ padding: "6px 8px", textAlign: "right", color: "#757575", borderBottom: "1px solid #EEE" }}>{r.c.hasF ? r.c.e : "—"}</td>
                   {cell(r.a.hasF ? Math.round(r.a.ca) + " €" : "—", dc)}
                   <td style={{ padding: "6px 8px", textAlign: "right", color: "#757575", borderBottom: "1px solid #EEE" }}>{r.b.hasF ? Math.round(r.b.ca) + " €" : "—"}</td>
+                  <td style={{ padding: "6px 8px", textAlign: "right", color: "#757575", borderBottom: "1px solid #EEE" }}>{r.obj ? Math.round(r.obj) + " €" : "—"}</td>
+                  {(function () { var pc = r.obj && r.a.hasF ? Math.round(r.a.ca / r.obj * 100) : null; return cell(pc !== null ? pc + " %" : "—", pc !== null ? pc - 100 : null); })()}
                   <td style={{ padding: "6px 8px", textAlign: "right", borderBottom: "1px solid #EEE" }}>{r.a.hasH ? Math.round(r.a.h) + " h" : "—"}{dh !== null && <span style={{ fontSize: 10, color: "#757575", marginLeft: 4 }}>({dh > 0 ? "+" : ""}{dh} %)</span>}</td>
                   <td style={{ padding: "6px 8px", textAlign: "right", borderBottom: "1px solid #EEE" }}>{r.a.hasH ? Math.round(r.a.cost) + " €" : "—"}</td>
                   {cell(ratio !== null ? ratio + " %" : "—", dr)}
@@ -1097,3 +1120,79 @@ window.abrImport2026 = function (setTeam, setShifts, done) {
     if (done) done(ht.length, Object.keys(out).length);
   });
 };
+
+
+// ═══ Assistante RH : alertes automatiques + liste 2027 ═══
+var P27_SMIC = 12.51; // depuis le 1er décembre 2026
+var ALERTES_INIT27 = [
+  { id: "b1", type: "rh", done: false, titre: "Avenant Sally : 24 h en février-mars puis 30 h dès le 31 mars", detail: "À faire signer avant sa reprise début février. Confirmer avec Endrix le type de contrat, la modulation et le délai de prévenance.", echeance: "2027-01-25" },
+  { id: "b2", type: "legal", done: false, titre: "Vérifier avec Endrix que tous les contrats 2027 respectent le SMIC à 12,51 €/h", detail: "Le SMIC est passé de 12,31 € à 12,51 € le 1er décembre 2026. L'assistante signale aussi les taux inférieurs.", echeance: "2027-01-31" },
+  { id: "b3", type: "rh", done: false, titre: "Demander à Endrix le coût global employeur mensuel", detail: "Pour remplacer l'estimation à 15 €/h du bilan et calculer la vraie rentabilité.", echeance: "2027-02-15" },
+  { id: "b4", type: "rh", done: false, titre: "Recruter et signer les contrats de la saison", detail: "Prévoir les postes de la saison 2027, les contrats et les avenants. Les DPAE se font avant le premier jour de travail de chacun.", echeance: "2027-03-10" },
+  { id: "b5", type: "rh", done: false, titre: "Envoyer le planning d'ouverture à l'équipe", detail: "Bouton « Envoyer la mise à jour à l'équipe » dans Planning équipe. Pour les CDD modulables, remettre le planning au moins 3 semaines à l'avance.", echeance: "2027-03-10" },
+  { id: "b6", type: "rh", done: false, titre: "Solder les congés payés des contrats terminés", detail: "Vérifier avec Endrix ce qui a été payé en indemnité de congés à la fin des contrats 2026.", echeance: "2027-02-28" },
+  { id: "b7", type: "legal", done: false, titre: "Préparer l'ouverture du 31 mars (à préciser)", detail: "Dis-moi ce que tu mets derrière « PI » pour que je construise la liste exacte.", echeance: "2027-03-20" },
+  { id: "b8", type: "comm", done: false, titre: "Fixer les objectifs 2027 mois par mois", detail: "Onglet Années 2027+ > Bilan : objectif de CA annuel réparti comme l'an dernier, suivi à chaque fin de mois.", echeance: "2027-03-15" }
+];
+
+function p27Ym(ds) { return ds.slice(0, 7); }
+function p27CP(emp, shifts, today) {
+  var curKey = p27Ym(today), end = emp.fin && emp.fin < today ? emp.fin : today;
+  var months = {}, pris = 0;
+  Object.keys(shifts).forEach(function (k) {
+    if (k.slice(0, -11) !== emp.id) return;
+    var ds = k.slice(-10), sh = shifts[k];
+    if (!sh || ds < emp.debut || (emp.fin && ds > emp.fin)) return;
+    if ((sh.type === "travail" || sh.type === "ecole") && (p27Ym(ds) < curKey || (emp.fin && emp.fin < today))) months[p27Ym(ds)] = 1;
+    if (sh.type === "conges") pris++;
+  });
+  var acquis = Object.keys(months).length * 2.5 + Number(emp.cp_acquis_initial || 0);
+  var total = pris + Number(emp.cp_ajustement || 0);
+  return { acquis: acquis, pris: total, restants: Math.round((acquis - total) * 10) / 10 };
+}
+
+function AssistanteRH(props) {
+  var team = props.team || [], shifts = props.shifts || {};
+  var today = fmtLocal(new Date()), y = new Date().getFullYear();
+  var seasonYear = today > y + "-11-10" ? y + 1 : y;
+  var cur = team.filter(function (e) { return e && e.actif && !e.hist26; });
+  var items = [];
+  function add(lvl, cat, txt) { items.push({ lvl: lvl, cat: cat, txt: txt }); }
+  var in30 = annShiftDate(today, 30), in21 = annShiftDate(today, 21), in45 = annShiftDate(today, 45);
+  cur.forEach(function (e) {
+    var nom = e.prenom || e.nom;
+    var cp = p27CP(e, shifts, today);
+    if (cp.restants < 0) add(2, "Congés payés", nom + " : solde négatif de " + Math.abs(cp.restants) + " jour(s) (acquis " + cp.acquis + ", pris " + cp.pris + "). À corriger ou à vérifier avec Endrix.");
+    if (e.fin && e.fin >= today && e.fin <= in45 && cp.restants > 0.5) add(1, "Congés payés", nom + " : contrat fini le " + e.fin + " avec " + cp.restants + " jour(s) de congés restants. À poser avant la fin, sinon indemnité à payer au solde de tout compte.");
+    if (e.fin && e.fin < today && e.fin >= annShiftDate(today, -30) && cp.restants > 0.5) add(1, "Congés payés", nom + " : contrat terminé le " + e.fin + ", " + cp.restants + " jour(s) de congés restants à régler en indemnité. À vérifier avec Endrix.");
+    if (e.fin && e.fin >= today && e.fin <= in30) add(1, "Contrats", nom + " : fin de contrat le " + e.fin + ". Prévoir solde de tout compte, attestation France Travail, ou renouvellement par avenant.");
+    if (e.debut && e.debut > today && e.debut <= in21) add(1, "Contrats", nom + " : démarre le " + e.debut + ". La DPAE doit être faite avant le premier jour de travail.");
+    var ct = p27Contract(e, today > (e.debut || "") ? today : (e.debut || today));
+    var taux = Number(e.taux) || 0, isApp = /apprenti|stage|stagiaire/i.test((e.contrat || "") + " " + (e.type || ""));
+    if (taux > 0 && taux < P27_SMIC && !isApp && (!e.fin || e.fin >= today)) add(1, "Paie", nom + " : taux horaire " + taux + " € inférieur au SMIC actuel (" + P27_SMIC + " €).");
+    if (ct && ct.modulable && (!e.fin || e.fin >= in21) && (!e.debut || e.debut <= in21)) {
+      var has = false; for (var i = 0; i < 7; i++) { var k = e.id + "_" + annShiftDate(in21, i); if (shifts[k]) has = true; }
+      if (!has) add(1, "Planning", nom + " (modulation) : aucun planning saisi pour la semaine du " + annLabel(in21) + ". À remettre 3 semaines à l'avance.");
+    }
+  });
+  var open = seasonYear + "-03-31", dleft = Math.round((new Date(open + "T12:00") - new Date(today + "T12:00")) / 86400000);
+  var hdr = dleft > 0 ? "Ouverture dans " + dleft + " jours (" + annLabel(open) + ")." : "Saison en cours.";
+  var cats = {}; items.forEach(function (it) { (cats[it.cat] = cats[it.cat] || []).push(it); });
+  return (
+    <div>
+      <div style={{ background: "#fff", border: "1px solid #CFD8DC", borderRadius: 14, padding: 16, marginBottom: 14 }}>
+        <div style={{ fontSize: 15, fontWeight: 800, color: "#37474F" }}>🧑‍💼 Ton assistante RH</div>
+        <div style={{ fontSize: 12, color: "#616161", marginBottom: 8 }}>{hdr} Les alertes ci-dessous se recalculent toutes seules à partir de tes plannings, contrats et congés. À faire valider par Endrix pour les points juridiques.</div>
+        {items.length === 0 && <div style={{ fontSize: 13, color: "#2E7D32", fontWeight: 700 }}>Aucune alerte automatique pour le moment.</div>}
+        {Object.keys(cats).map(function (c) {
+          return <div key={c} style={{ marginTop: 6 }}>
+            <div style={{ fontSize: 12, fontWeight: 800, color: "#455A64" }}>{c}</div>
+            {cats[c].map(function (it, i) { return <div key={i} style={{ fontSize: 12, padding: "3px 0", color: it.lvl === 2 ? "#B71C1C" : "#6D4C41" }}>{it.lvl === 2 ? "🔴" : "🟠"} {it.txt}</div>; })}
+          </div>;
+        })}
+      </div>
+      <AlertSection year={seasonYear} shifts={shifts} team={cur} freq={props.freq || {}} today={today} />
+      <NotesAlertes alertes={props.alertes} setAlertes={props.setAlertes} />
+    </div>
+  );
+}
