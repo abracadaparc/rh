@@ -145,6 +145,16 @@ html = must_replace(html, '        {tab==="equipe_planning"&&<PlanningEquipeTab 
                     '        {tab==="plan27"&&<Planning27Tab team={team} setTeam={setTeam} plan={plan27} setPlan={setPlan27} shifts={shifts}/>}\n        {tab==="equipe_planning"&&<PlanningEquipeTab team={team} shifts={shifts} setShifts={setShifts} calEvents={calEvents} setCalEvents={setCalEvents}/>}\n        {tab==="mois_admin"', 1)
 html = must_replace(html, "function App() {", comp + "\n\nfunction App() {", 1)
 
+
+# 7. Envoi du planning par mail (un mail par salarié) + dossier paie simplifié + fériés 2027
+html = must_replace(html, '<button onClick={()=>notifierEquipe(team,shifts,safeMon)} style={{...S.btn,background:"#FFF8E1",color:"#E65100",border:"1px solid #FFD54F",fontSize:11}} className="no-print">✉️ Notifier l\'équipe</button>',
+                    '<button onClick={()=>window.abrOpenNotify(team,shifts,safeMon)} style={{...S.btn,background:"#FFB300",color:"#fff",border:"none",fontSize:12,fontWeight:700}} className="no-print">✉️ Envoyer la mise à jour à l\'équipe</button>', 1)
+_a = html.index("      {/* Export paie mensuelle */}")
+_b = html.index("      {/* Export planning mensuel */}")
+html = html[:_a] + "      <PaieSimple team={team} shifts={shifts}/>\n\n" + html[_b:]
+html = must_replace(html, 'var FERIES_2026 = [', 'var FERIES_2026 = ["2027-01-01","2027-03-29","2027-05-01","2027-05-06","2027-05-08","2027-05-17","2027-07-14","2027-08-15","2027-11-01","2027-11-11","2027-12-25",', 1)
+html = must_replace(html, 'var FERIES_MAJORES = ["2026-05-01"];', 'var FERIES_MAJORES = ["2026-05-01","2027-05-01"];', 1)
+
 # 6. Titre de l'onglet navigateur
 html = re.sub(r"<title>.*?</title>", "<title>BÊTA 2027+ — AbracadaParc RH</title>", html, count=1, flags=re.S)
 

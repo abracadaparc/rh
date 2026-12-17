@@ -433,3 +433,162 @@ function Planning27Tab({ team, setTeam, plan, setPlan, shifts }) {
     </div>
   );
 }
+
+// ───────────────────────────────────────────────────────────────────────────
+// Envoi du planning à l'équipe : un mail PAR salarié (ses horaires seulement)
+// ───────────────────────────────────────────────────────────────────────────
+function abrNotifyLines(emp, shifts, fromDs, toDs) {
+  var lines = [], total = 0, d = new Date(fromDs + "T12:00");
+  var end = new Date(toDs + "T12:00");
+  while (d <= end) {
+    var ds = fmtLocal(d), sh = shifts[emp.id + "_" + ds];
+    if (sh && sh.type === "travail" && ds >= emp.debut && ds <= emp.fin) {
+      var lab = d.toLocaleDateString("fr-FR", { weekday: "long", day: "2-digit", month: "long" });
+      lines.push("  " + lab + " : " + sh.deb + " → " + sh.fin + " (" + Number(sh.h).toFixed(1).replace(".", ",") + " h)");
+      total += Number(sh.h) || 0;
+    } else if (sh && sh.type === "conges") {
+      lines.push("  " + d.toLocaleDateString("fr-FR", { weekday: "long", day: "2-digit", month: "long" }) + " : congé payé");
+    }
+    d.setDate(d.getDate() + 1);
+  }
+  return { lines: lines, total: total };
+}
+
+function AbrNotifyPanel(props) {
+  var team = props.team, shifts = props.shifts, onClose = props.onClose;
+  var mon = getMondayOf(props.monday);
+  var _s = React.useState("week"), scope = _s[0], setScope = _s[1];
+  var _d = React.useState({}), done = _d[0], setDone = _d[1];
+  var _n = React.useState(""), note = _n[0], setNote = _n[1];
+  var fromDs = fmtLocal(mon), toDs = fmtLocal(addDaysLocal(mon, 6));
+  if (scope === "month") {
+    var y = mon.getFullYear(), m = mon.getMonth();
+    fromDs = fmtLocal(new Date(y, m, 1, 12)); toDs = fmtLocal(new Date(y, m + 1, 0, 12));
+  }
+  var label = scope === "week"
+    ? "la semaine du " + new Date(fromDs + "T12:00").toLocaleDateString("fr-FR", { day: "2-digit", month: "long" }) + " au " + new Date(toDs + "T12:00").toLocaleDateString("fr-FR", { day: "2-digit", month: "long" })
+    : new Date(fromDs + "T12:00").toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+  var rows = team.filter(function (e) { return e.actif; }).map(function (e) {
+    return { emp: e, r: abrNotifyLines(e, shifts, fromDs, toDs) };
+  }).filter(function (x) { return x.r.lines.length > 0; });
+
+  function body(x) {
+    var prenom = x.emp.prenom || x.emp.nom;
+    return "Bonjour " + prenom + ",\n\nVoici ton planning pour " + label + " :\n\n" + x.r.lines.join("\n") +
+      "\n\nTotal : " + x.r.total.toFixed(1).replace(".", ",") + " h\n" +
+      (note ? "\n" + note + "\n" : "") +
+      "\nSi tu as une question ou une indisponibilité, réponds simplement à ce mail.\n\nBonne journée,\nVanessa Schweitzer\nAbracadaParc — Goussainville";
+  }
+  function send(x) {
+    var url = "https://mail.google.com/mail/?view=cm&fs=1&to=" + encodeURIComponent(x.emp.email || "") +
+      "&su=" + encodeURIComponent("AbracadaParc — ton planning (" + label + ")") + "&body=" + encodeURIComponent(body(x));
+    window.open(url, "_blank");
+    var c = {}; for (var k in done) c[k] = done[k]; c[x.emp.id] = true; setDone(c);
+  }
+  function copy(x) { try { navigator.clipboard.writeText(body(x)); } catch (e) {} }
+
+  var box = { position: "fixed", inset: 0, background: "rgba(0,0,0,.45)", zIndex: 9999, display: "flex", alignItems: "center", justifyContent: "center", padding: 12 };
+  var card = { background: "#fff", borderRadius: 14, maxWidth: 560, width: "100%", maxHeight: "90vh", overflow: "auto", padding: 18, fontFamily: "inherit" };
+  var b = { border: "none", borderRadius: 8, padding: "7px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer" };
+  return (
+    <div style={box} onClick={onClose}>
+      <div style={card} onClick={function (e) { e.stopPropagation(); }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+          <div style={{ fontSize: 16, fontWeight: 800, color: "#2E7D32" }}>✉️ Envoyer la mise à jour à l'équipe</div>
+          <button onClick={onClose} style={{ ...b, background: "#EEE" }}>Fermer</button>
+        </div>
+        <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
+          <button onClick={function () { setScope("week"); }} style={{ ...b, background: scope === "week" ? "#2E7D32" : "#E8F5E9", color: scope === "week" ? "#fff" : "#1B5E20" }}>Cette semaine</button>
+          <button onClick={function () { setScope("month"); }} style={{ ...b, background: scope === "month" ? "#2E7D32" : "#E8F5E9", color: scope === "month" ? "#fff" : "#1B5E20" }}>Ce mois</button>
+        </div>
+        <textarea value={note} onChange={function (e) { setNote(e.target.value); }} placeholder="Message en plus (facultatif) : ex. changement d'horaire, réunion…" rows={2}
+          style={{ width: "100%", boxSizing: "border-box", border: "1.5px solid #C8E6C9", borderRadius: 8, padding: 8, fontSize: 12, marginBottom: 10, fontFamily: "inherit" }} />
+        <div style={{ fontSize: 11, color: "#757575", marginBottom: 8 }}>Un mail par personne, avec ses horaires seulement. Gmail s'ouvre avec le brouillon prêt : tu vérifies et tu cliques sur Envoyer.</div>
+        {rows.length === 0 && <div style={{ fontSize: 13, color: "#9E9E9E", padding: 12 }}>Aucun horaire placé sur cette période.</div>}
+        {rows.map(function (x) {
+          return (
+            <div key={x.emp.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 0", borderTop: "1px solid #EEE" }}>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontWeight: 700, fontSize: 13 }}>{x.emp.prenom ? x.emp.prenom + " " : ""}{x.emp.nom} {done[x.emp.id] && <span style={{ color: "#2E7D32" }}>✅ ouvert</span>}</div>
+                <div style={{ fontSize: 11, color: x.emp.email ? "#757575" : "#C62828" }}>{x.emp.email || "⚠️ email manquant (onglet Équipe)"} · {x.r.lines.length} ligne(s) · {x.r.total.toFixed(1)} h</div>
+              </div>
+              <button onClick={function () { copy(x); }} style={{ ...b, background: "#F3E5F5", color: "#6A1B9A" }}>Copier</button>
+              <button onClick={function () { send(x); }} disabled={!x.emp.email} style={{ ...b, background: x.emp.email ? "#FFB300" : "#DDD", color: "#fff" }}>✉️ Écrire</button>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+window.abrOpenNotify = function (team, shifts, monday) {
+  var host = document.createElement("div");
+  document.body.appendChild(host);
+  var root = ReactDOM.createRoot(host);
+  function close() { root.unmount(); document.body.removeChild(host); }
+  root.render(<AbrNotifyPanel team={team} shifts={shifts} monday={monday} onClose={close} />);
+};
+
+// ───────────────────────────────────────────────────────────────────────────
+// Dossier paie simplifié : 1 mois, 1 bouton, vérifications avant envoi
+// ───────────────────────────────────────────────────────────────────────────
+function PaieSimple(props) {
+  var team = props.team, shifts = props.shifts;
+  var now = new Date();
+  var prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  var _y = React.useState(prev.getFullYear()), year = _y[0], setYear = _y[1];
+  var _m = React.useState(prev.getMonth() + 1), month = _m[0], setMonth = _m[1];
+  var NOMS = ["", "Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
+  var first = year + "-" + String(month).padStart(2, "0") + "-01";
+  var last = fmtLocal(new Date(year, month, 0, 12));
+  var active = team.filter(function (e) { return e.debut <= last && e.fin >= first; });
+  var alerts = [];
+  active.forEach(function (e) {
+    var nom = (e.prenom ? e.prenom + " " : "") + e.nom;
+    if (!e.ss) alerts.push(nom + " : n° de sécurité sociale manquant");
+    if (!e.iban) alerts.push(nom + " : IBAN manquant");
+    var n = 0, h = 0, noTime = 0;
+    Object.keys(shifts).forEach(function (k) {
+      if (k.indexOf(e.id + "_") !== 0) return;
+      var ds = k.slice(e.id.length + 1);
+      if (ds < first || ds > last) return;
+      var sh = shifts[k];
+      if (sh && sh.type === "travail") { n++; h += Number(sh.h) || 0; if (!sh.deb || !sh.fin || !(Number(sh.h) > 0)) noTime++; }
+    });
+    if (n === 0 && e.actif) alerts.push(nom + " : aucun horaire ce mois-ci (normal si absent)");
+    if (noTime > 0) alerts.push(nom + " : " + noTime + " jour(s) sans horaires complets");
+  });
+  var d5 = new Date(year, month, 5);
+  var card = { background: "#FFF8E1", border: "1px solid #FFD54F", borderRadius: 14, padding: 16, marginBottom: 18 };
+  var sel = { padding: "8px 10px", borderRadius: 8, border: "1.5px solid #FFD54F", fontSize: 13 };
+  return (
+    <div style={card}>
+      <div style={{ fontSize: 15, fontWeight: 800, color: "#E65100", marginBottom: 4 }}>📊 Dossier paie du mois — pour Endrix</div>
+      <div style={{ fontSize: 12, color: "#E65100", marginBottom: 10 }}>À envoyer avant le 5 {NOMS[(month % 12) + 1].toLowerCase()} {month === 12 ? year + 1 : year}. Un seul fichier Excel : 1 onglet par salarié + synthèse.</div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
+        <select value={month} onChange={function (e) { setMonth(Number(e.target.value)); }} style={sel}>
+          {NOMS.slice(1).map(function (n, i) { return <option key={n} value={i + 1}>{n}</option>; })}
+        </select>
+        <select value={year} onChange={function (e) { setYear(Number(e.target.value)); }} style={sel}>
+          {[2026, 2027, 2028, 2029].map(function (y) { return <option key={y} value={y}>{y}</option>; })}
+        </select>
+        <button onClick={function () { exportPaieColored(month, year, team, shifts); }}
+          style={{ background: "#2D7A8C", color: "#fff", border: "none", borderRadius: 10, padding: "10px 18px", fontSize: 14, fontWeight: 800, cursor: "pointer" }}>
+          📥 Télécharger le dossier paie {NOMS[month]} {year}
+        </button>
+      </div>
+      <div style={{ fontSize: 12, fontWeight: 700, color: alerts.length ? "#C62828" : "#2E7D32", marginBottom: 4 }}>
+        {alerts.length ? "À vérifier avant l'envoi (" + alerts.length + ") :" : "✅ Rien à signaler : le dossier est prêt à partir."}
+      </div>
+      {alerts.map(function (a, i) { return <div key={i} style={{ fontSize: 12, color: "#B71C1C" }}>⚠️ {a}</div>; })}
+      <details style={{ marginTop: 10 }}>
+        <summary style={{ cursor: "pointer", fontSize: 11, color: "#BF360C", fontWeight: 600 }}>Autres formats (ancien Excel, version imprimable)</summary>
+        <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+          <button onClick={function () { exportPaieXLSX(team, shifts, year, month); }} style={{ background: "#EEE", border: "none", borderRadius: 8, padding: "7px 12px", fontSize: 11, cursor: "pointer" }}>📥 Excel classique</button>
+          <button onClick={function () { exportPaie(team, shifts, year, month); }} style={{ background: "#EEE", border: "none", borderRadius: 8, padding: "7px 12px", fontSize: 11, cursor: "pointer" }}>🖨️ Imprimable</button>
+        </div>
+      </details>
+    </div>
+  );
+}
