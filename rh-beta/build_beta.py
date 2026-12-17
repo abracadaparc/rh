@@ -63,14 +63,13 @@ TEAM_BETA = """const TEAM_INIT = [
   {
     id:"sally", nom:"", prenom:"Sally", color:"#9E9E9E",
     type:"saisonnier", contrat:"CDD (à définir)",
-    debut:"2027-01-01", fin:"2027-11-07", heures_mois:30, taux:12.31,
-    disponibilite:"1 jour de semaine disponible en janvier-mars (contrat de 30 h en centre de loisirs jusqu'à fin janvier).",
+    debut:"2027-02-01", fin:"2027-08-31", heures_mois:130, taux:12.31,
+    disponibilite:"Pas disponible en janvier (contrat de 30 h en centre de loisirs + un contrat le dimanche). Jamais disponible le dimanche. Reprend ses études (import-export) après l'été.",
     ecole_periodes:[], poste:"Prospection, communication, accueil", actif:true,
-    email:"", tel:"", note:"Données de test bêta — contrat à définir avec Endrix.",
+    email:"", tel:"", note:"Données de test bêta — contrat à définir avec Endrix (hypothèse : CDD à date de fin fixe fin août).",
     avenants:[
-      { id:"av-sally-1", type:"CDD heures fixes", signe:"", debut:"2027-01-01", fin:"2027-01-31", hs:7, modulable:false, note:"Janvier : 1 jour par semaine" },
-      { id:"av-sally-2", type:"CDD heures fixes", signe:"", debut:"2027-02-01", fin:"2027-03-30", hs:24, modulable:false, note:"Février-mars : prospection (24 h/sem recommandé)" },
-      { id:"av-sally-3", type:"CDD saisonnier modulable", signe:"", debut:"2027-03-31", fin:"2027-11-07", hs:35, modulable:true, note:"Saison : 35 h modulable" }
+      { id:"av-sally-2", type:"CDD heures fixes", signe:"", debut:"2027-02-01", fin:"2027-03-30", hs:24, modulable:false, note:"Février-mars : prospection, 3 jours de 8 h" },
+      { id:"av-sally-3", type:"CDD heures fixes", signe:"", debut:"2027-03-31", fin:"2027-08-31", hs:30, modulable:false, note:"Saison : 30 h (4 jours de 7,5 h, du mercredi au samedi, jamais le dimanche). Modulation à demander à Endrix." }
     ]
   }
 ];"""
