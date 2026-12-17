@@ -107,7 +107,7 @@ html = must_replace(html, "{team.filter(e=>e.actif).map(e=>(\n              <but
 html = must_replace(html, 'const [tab,          setTab]          = useState("equipe_planning");',
                     'const [tab,          setTab]          = useState("plan27");', 1)
 html = must_replace(html, 'const [dayLevels, setDayLevels, dReady] = useStorage("abr26_levels_v1", {});',
-                    'const [dayLevels, setDayLevels, dReady] = useStorage("abr26_levels_v1", {});\n  const [plan27, setPlan27] = useStorage("abr27_plan_v1", {});', 1)
+                    'const [dayLevels, setDayLevels, dReady] = useStorage("abr26_levels_v1", {});\n  const [plan27, setPlan27] = useStorage("abr27_plan_v1", ' + open(os.path.join(HERE,"src","seed_sally.json"),encoding="utf-8").read() + ');', 1)
 html = must_replace(html, '  const TABS=[\n    {id:"equipe_planning"',
                     '  const TABS=[\n    {id:"plan27",icon:"📆",label:"Planning 2027+"},\n    {id:"equipe_planning"', 1)
 html = must_replace(html, '        {tab==="equipe_planning"&&<PlanningEquipeTab team={team} shifts={shifts} setShifts={setShifts} calEvents={calEvents} setCalEvents={setCalEvents}/>}\n        {tab==="mois_admin"',

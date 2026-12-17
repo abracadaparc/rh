@@ -16,11 +16,19 @@ const P27_COLORS = [
   {id:"rouge",label:"Rouge",hex:"#C62828"},{id:"gris",label:"Gris bleu",hex:"#546E7A"},
   {id:"lime",label:"Vert clair",hex:"#7CB342"},{id:"indigo",label:"Indigo",hex:"#3949AB"}
 ];
+// Horaires réels de la saison 2026 (pause de 30 min incluse dans l'amplitude)
 const P27_SLOTS = {
-  M:{ic:"☀️",lab:"Matin",h:4},
-  S:{ic:"🌙",lab:"Soir",h:4},
-  J:{ic:"☀️🌙",lab:"Journée",h:7}
+  M:{ic:"☀️",lab:"9h30-17h (7 h)",h:7,deb:"09:30",fin:"17:00"},
+  D:{ic:"☀️",lab:"9h30-17h30 (7,5 h)",h:7.5,deb:"09:30",fin:"17:30"},
+  J:{ic:"☀️🌙",lab:"9h30-18h30 (8,5 h)",h:8.5,deb:"09:30",fin:"18:30"},
+  S:{ic:"🌙",lab:"11h30-18h30 (6,5 h)",h:6.5,deb:"11:30",fin:"18:30"}
 };
+function p27Min(t){ if(!t||t.indexOf(":")<0) return null; const a=t.split(":"); return Number(a[0])*60+Number(a[1]); }
+// heures travaillées = amplitude moins 30 min de pause si l'amplitude dépasse 6 h
+function p27Hours(deb, fin){
+  const a=p27Min(deb), b=p27Min(fin); if(a===null||b===null||b<=a) return 0;
+  const span=(b-a)/60; return Math.round((span>6?span-0.5:span)*4)/4;
+}
 const P27_POSTES = ["Polyvalent","Snack","Billetterie","Anniversaires","Animation","Prospection","Communication"];
 const P27_MONTHS = ["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const P27_WD = ["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"];
@@ -176,7 +184,32 @@ function Planning27Tab({ team, setTeam, plan, setPlan }) {
       if (h > 48) alerts.push({ lvl:"red", txt: nameOf(parts[0]) + " — semaine du " + parts[1].slice(8,10) + "/" + parts[1].slice(5,7) + " : " + h + " h (max légal 48 h)" });
       else if (h > 42) alerts.push({ lvl:"orange", txt: nameOf(parts[0]) + " — semaine du " + parts[1].slice(8,10) + "/" + parts[1].slice(5,7) + " : " + h + " h (au-delà de 42 h : heures supplémentaires)" });
     });
-    return { hours, hoursMonth, mascot, planned, needH: Math.round(needH), short, alerts };
+    // repos quotidien de 11 h minimum entre deux journées (si les heures de début et de fin sont renseignées)
+    const byEmp = {};
+    Object.keys(days).forEach(ds => {
+      if (ds.slice(0,4) !== String(year) && ds.slice(0,4) !== String(year+1) && ds.slice(0,4) !== String(year-1)) return;
+      days[ds].forEach(it => {
+        const a = p27Min(it.deb), b = p27Min(it.fin);
+        if (a === null || b === null) return;
+        const o = byEmp[it.e] = byEmp[it.e] || {};
+        const c = o[ds] = o[ds] || { a: a, b: b };
+        if (a < c.a) c.a = a; if (b > c.b) c.b = b;
+      });
+    });
+    const restBad = {};
+    Object.keys(byEmp).forEach(eid => {
+      Object.keys(byEmp[eid]).sort().forEach(ds => {
+        const nd = p27Fmt(new Date(new Date(ds+"T12:00:00").getTime()+86400000));
+        const n = byEmp[eid][nd];
+        if (!n) return;
+        const gap = (24*60 - byEmp[eid][ds].b) + n.a;
+        if (gap < 660) {
+          restBad[eid+"|"+nd] = true;
+          if (nd.slice(0,4) === String(year)) alerts.push({ lvl:"red", txt: nameOf(eid) + " — du " + ds.slice(8,10) + "/" + ds.slice(5,7) + " au " + nd.slice(8,10) + "/" + nd.slice(5,7) + " : seulement " + Math.floor(gap/60) + " h " + p27Pad(gap%60) + " de repos (minimum 11 h)" });
+        }
+      });
+    });
+    return { hours, hoursMonth, mascot, planned, needH: Math.round(needH), short, alerts, restBad };
   }, [plan, year, month, team]);
 
   // ── éditeur de journée ──
@@ -184,7 +217,7 @@ function Planning27Tab({ team, setTeam, plan, setPlan }) {
     const items = (days[ds] || []).slice();
     const idx = items.findIndex(it => it.e === empId && it.s === slot);
     if (idx >= 0) items.splice(idx, 1);
-    else items.push({ e: empId, s: slot, h: P27_SLOTS[slot].h, p: "Polyvalent", m: 0 });
+    else items.push({ e: empId, s: slot, h: P27_SLOTS[slot].h, deb: P27_SLOTS[slot].deb, fin: P27_SLOTS[slot].fin, p: "Polyvalent", m: 0 });
     setItems(ds, items);
   };
   const patchItem = (ds, i, patch) => {
@@ -307,6 +340,7 @@ function Planning27Tab({ team, setTeam, plan, setPlan }) {
             const perEmp = {};
             items.forEach(it => { perEmp[it.e] = (perEmp[it.e] || 0) + (Number(it.h) || 0); });
             const over10 = Object.keys(perEmp).some(k => perEmp[k] > 10);
+            const restKo = Object.keys(perEmp).some(k => stats.restBad[k+"|"+ds]);
             const isSel = sel === ds;
             return (
               <div key={ds} onClick={() => setSel(isSel ? null : ds)} style={{ minHeight:78, border: isSel ? "2px solid #2E7D32" : "1px solid #E0E0E0", borderRadius:8, padding:4, cursor:"pointer", background: need === null ? "#FAFAFA" : (under ? "#FFF8E1" : "#fff"), overflow:"hidden" }}>
@@ -320,6 +354,7 @@ function Planning27Tab({ team, setTeam, plan, setPlan }) {
                   </div>
                 ))}
                 {over10 && <div style={{ fontSize:9, color:"#C62828", fontWeight:700 }}>⛔ &gt;10 h</div>}
+                {restKo && <div style={{ fontSize:9, color:"#C62828", fontWeight:700 }}>⛔ repos &lt;11 h</div>}
               </div>
             );
           })}
@@ -351,7 +386,10 @@ function Planning27Tab({ team, setTeam, plan, setPlan }) {
           {selItems.map((it, i) => (
             <div key={i} style={{ display:"flex", alignItems:"center", gap:6, flexWrap:"wrap", fontSize:12, marginTop:4 }}>
               <span style={{ background: colorOf(it.e), color:"#fff", borderRadius:5, padding:"2px 8px", minWidth:110 }}>{P27_SLOTS[it.s] ? P27_SLOTS[it.s].ic : ""} {nameOf(it.e)}</span>
-              <input type="number" min="0" step="0.5" value={it.h} onChange={e => patchItem(sel, i, { h: Number(e.target.value) })} style={{ ...S.inp, width:64, padding:"4px 6px" }} /> h
+              <input type="time" value={it.deb || ""} onChange={e => patchItem(sel, i, { deb: e.target.value, h: p27Hours(e.target.value, it.fin) || it.h })} style={{ ...S.inp, width:96, padding:"4px 6px" }} />
+              <span>→</span>
+              <input type="time" value={it.fin || ""} onChange={e => patchItem(sel, i, { fin: e.target.value, h: p27Hours(it.deb, e.target.value) || it.h })} style={{ ...S.inp, width:96, padding:"4px 6px" }} />
+              <input type="number" min="0" step="0.25" value={it.h} onChange={e => patchItem(sel, i, { h: Number(e.target.value) })} style={{ ...S.inp, width:64, padding:"4px 6px" }} /> h
               <select value={it.p} onChange={e => patchItem(sel, i, { p: e.target.value })} style={{ ...S.inp, width:140, padding:"4px 6px" }}>
                 {P27_POSTES.map(p => <option key={p} value={p}>{p}</option>)}
               </select>
@@ -370,7 +408,7 @@ function Planning27Tab({ team, setTeam, plan, setPlan }) {
       <AvenantsPanel team={team} setTeam={setTeam} year={year} />
 
       <div style={{ fontSize:10, color:"#9E9E9E" }}>
-        🎯 = nombre de personnes conseillé (moyenne réelle 2026 pour ce mois et ce jour de semaine) · Fond orange = moins de personnes placées que le besoin · ☀️ matin · 🌙 soir · 🌳 mascotte · VERSION BÊTA : ces données sont des données de test.
+        🎯 = nombre de personnes conseillé (moyenne réelle 2026 pour ce mois et ce jour de semaine) · Fond orange = moins de personnes placées que le besoin · horaires types = ceux de la saison 2026 (30 min de pause déduites) · ☀️ journée · 🌙 après-midi/soir · 🌳 mascotte · alertes : plus de 10 h par jour, repos de moins de 11 h, plus de 42 h/48 h par semaine · VERSION BÊTA : ces données sont des données de test.
       </div>
     </div>
   );
