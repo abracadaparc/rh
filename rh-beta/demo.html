@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DÉMO — Planning 2027+ (données fictives)</title>
+<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.26.4/babel.min.js"></script>
+</head><body style="margin:0;background:#F4F8F4;font-family:system-ui,-apple-system,'Segoe UI',sans-serif">
+<div id="root"></div>
+<script type="text/babel">
+const { useState } = React;
+const S = {
+  card: { background:"#fff", borderRadius:12, border:"1px solid #E8F5E9", padding:"16px 20px" },
+  btn:  { padding:"8px 16px", borderRadius:8, border:"none", cursor:"pointer", fontSize:13, fontWeight:600, fontFamily:"inherit" },
+  btnG: { background:"#2E7D32", color:"#fff" },
+  btnS: { background:"#F1F8E9", color:"#2E7D32", border:"1px solid #C8E6C9" },
+  btnD: { background:"#FFEBEE", color:"#C62828" },
+  inp:  { width:"100%", padding:"8px 12px", borderRadius:8, border:"1.5px solid #C8E6C9", fontSize:13, outline:"none", boxSizing:"border-box", fontFamily:"inherit" },
+  lbl:  { display:"block", fontSize:11, fontWeight:700, color:"#558B2F", textTransform:"uppercase", letterSpacing:"0.06em", marginBottom:4 },
+};
+// ═══════════════════════════════════════════════════════════
+// PLANNING 2027+ (BETA) — planning pluriannuel : 1 couleur = 1 personne
+// Besoin estimé = modèle réel 2026 (nb moyen de personnes par mois et jour de semaine)
+// Données : plan = { cfg:{année:{open,close}}, days:{"YYYY-MM-DD":[{e,s,h,p,m}]}, need:{date:n}, mascotExclu:{empId:true}, mascotMax:40 }
+//   e = id salarié · s = M (matin) / S (soir) / J (journée) · h = heures · p = poste · m = minutes de mascotte (0 = non)
+// ═══════════════════════════════════════════════════════════
+
+// clé "mois_jourSemaine(0=dimanche)" → [nb moyen de personnes, heures moyennes, nb de jours observés en 2026]
+const P27_TPL = {"3_3":[1,5.6,4],"3_4":[1,6.7,3],"3_5":[1,6.9,3],"4_0":[2.8,19.3,4],"4_1":[2.3,17.8,3],"4_2":[2.3,18.3,3],"4_3":[2.4,18.2,5],"4_4":[1.7,12.5,3],"4_5":[1.5,11.3,2],"4_6":[3.3,24.1,4],"5_0":[3,21.2,5],"5_1":[4,30,1],"5_2":[1.5,9.4,4],"5_3":[2.8,18.6,4],"5_4":[1.7,9,3],"5_5":[2.3,15.9,4],"5_6":[4.4,31.8,5],"6_0":[3.5,27.3,4],"6_1":[3.4,21.2,5],"6_2":[3.5,22.8,2],"6_3":[3.8,27.3,4],"6_4":[2.8,14.6,4],"6_5":[3,18.3,2],"6_6":[5,40.8,4],"7_0":[3.3,20.9,4],"7_1":[3,22.5,4],"7_2":[3.8,27.9,4],"7_3":[3,23.6,5],"7_4":[3.2,23.4,5],"7_5":[3.5,24.8,4],"7_6":[4.8,33.6,4],"8_0":[3.2,24.1,5],"8_1":[2.8,20.3,4],"8_2":[3.8,28.1,4],"8_3":[3,23.1,4],"8_4":[3.3,25.5,4],"8_5":[3.3,25.4,4],"8_6":[4,29.6,5],"9_0":[3.5,24.6,4],"9_1":[1,4,1],"9_3":[1.6,13.1,5],"9_5":[2,12,1],"9_6":[3.5,27,4],"10_0":[2.8,18.7,4],"10_1":[1,7,2],"10_2":[2,14.3,2],"10_3":[1.5,12.4,4],"10_4":[2.5,18.1,4],"10_5":[1.5,11.8,2],"10_6":[2.8,22,5],"11_0":[2,15.5,1]};
+
+const P27_COLORS = [
+  {id:"jaune",label:"Jaune",hex:"#F9A825"},{id:"vert",label:"Vert",hex:"#2E7D32"},
+  {id:"bleu",label:"Bleu",hex:"#1565C0"},{id:"rose",label:"Rose",hex:"#D81B60"},
+  {id:"orange",label:"Orange",hex:"#EF6C00"},{id:"violet",label:"Violet",hex:"#6A1B9A"},
+  {id:"turquoise",label:"Turquoise",hex:"#00838F"},{id:"marron",label:"Marron",hex:"#6D4C41"},
+  {id:"rouge",label:"Rouge",hex:"#C62828"},{id:"gris",label:"Gris bleu",hex:"#546E7A"},
+  {id:"lime",label:"Vert clair",hex:"#7CB342"},{id:"indigo",label:"Indigo",hex:"#3949AB"}
+];
+const P27_SLOTS = {
+  M:{ic:"☀️",lab:"Matin",h:4},
+  S:{ic:"🌙",lab:"Soir",h:4},
+  J:{ic:"☀️🌙",lab:"Journée",h:7}
+};
+const P27_POSTES = ["Polyvalent","Snack","Billetterie","Anniversaires","Animation","Prospection","Communication"];
+const P27_MONTHS = ["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
+const P27_WD = ["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"];
+
+function p27Pad(n){ return String(n).padStart(2,"0"); }
+function p27Fmt(d){ return d.getFullYear()+"-"+p27Pad(d.getMonth()+1)+"-"+p27Pad(d.getDate()); }
+function p27Mon(ds){
+  const d = new Date(ds+"T12:00:00");
+  const back = (d.getDay()+6)%7;
+  return p27Fmt(new Date(d.getTime()-back*86400000));
+}
+function p27Cfg(plan, year){
+  const c = (plan.cfg||{})[year] || {};
+  const defs = {2027:{open:"2027-03-31", close:"2027-11-07"}};
+  const d = defs[year] || {};
+  const open = c.open || d.open || (year+"-03-31");
+  const close = c.close || d.close || "";
+  return { open:open, close:close, closeKnown: !!close };
+}
+function p27Tpl(ds, cfg){
+  const close = cfg.close || (ds.slice(0,4)+"-11-07");
+  if (ds < cfg.open || ds > close) return null;
+  const d = new Date(ds+"T12:00:00");
+  return P27_TPL[(d.getMonth()+1)+"_"+d.getDay()] || [0,0,0];
+}
+function p27Need(ds, cfg, plan){
+  if (plan.need && plan.need[ds] !== undefined && plan.need[ds] !== "") return Number(plan.need[ds]);
+  const t = p27Tpl(ds, cfg);
+  return t === null ? null : Math.round(t[0]);
+}
+
+// Contrat applicable à une date : dernier avenant (par date de début) couvrant la date
+function p27Contract(emp, ds) {
+  if (!emp || !emp.avenants || !emp.avenants.length) return null;
+  const ok = emp.avenants.filter(a => (!a.debut || a.debut <= ds) && (!a.fin || a.fin >= ds));
+  if (!ok.length) return null;
+  ok.sort((a, b) => (a.debut || "").localeCompare(b.debut || ""));
+  return ok[ok.length - 1];
+}
+
+// Contrats et avenants : historique par personne (période, heures/semaine, date de signature)
+function AvenantsPanel({ team, setTeam, year }) {
+  const list = team.filter(e => e.actif !== false && (!e.fin || e.fin >= year+"-01-01") && (!e.debut || e.debut <= year+"-12-31"));
+  const patch = (id, fn) => setTeam(p => p.map(e => e.id === id ? Object.assign({}, e, { avenants: fn(e.avenants || []) }) : e));
+  const TYPES = ["CDD heures fixes", "CDD saisonnier modulable", "CDI", "Apprentissage", "Stage"];
+  return (
+    <div style={{ ...S.card, marginBottom:12 }}>
+      <div style={S.lbl}>Contrats et avenants (historique)</div>
+      <div style={{ fontSize:11, color:"#9E9E9E", marginBottom:8 }}>Chaque ligne = un contrat ou un avenant signé. Le planning compare les heures placées à l'heure hebdomadaire du contrat en vigueur (sauf contrat modulable).</div>
+      {list.map(e => (
+        <div key={e.id} style={{ borderTop:"1px solid #F1F8E9", padding:"8px 0" }}>
+          <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:4 }}>
+            <span style={{ width:14, height:14, borderRadius:"50%", background:e.color, display:"inline-block" }}></span>
+            <b style={{ fontSize:13 }}>{e.prenom || e.nom}</b>
+            <button onClick={() => patch(e.id, a => a.concat([{ id:"av"+Date.now(), type:"CDD heures fixes", signe:"", debut:"", fin:"", hs:7, modulable:false, note:"" }]))} style={{ ...S.btn, ...S.btnS, padding:"3px 10px", fontSize:11 }}>+ Contrat / avenant</button>
+          </div>
+          {(e.avenants || []).map((a, i) => {
+            const up = (k, v) => patch(e.id, arr => arr.map((x, j) => j === i ? Object.assign({}, x, { [k]: v }) : x));
+            return (
+              <div key={a.id || i} style={{ display:"flex", gap:6, flexWrap:"wrap", alignItems:"center", fontSize:11, marginTop:4 }}>
+                <select value={a.type} onChange={ev => { up("type", ev.target.value); up("modulable", ev.target.value === "CDD saisonnier modulable"); }} style={{ ...S.inp, width:190, padding:"3px 6px" }}>
+                  {TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+                </select>
+                <label>signé le <input type="date" value={a.signe || ""} onChange={ev => up("signe", ev.target.value)} style={{ ...S.inp, width:135, padding:"3px 6px" }} /></label>
+                <label>du <input type="date" value={a.debut || ""} onChange={ev => up("debut", ev.target.value)} style={{ ...S.inp, width:135, padding:"3px 6px" }} /></label>
+                <label>au <input type="date" value={a.fin || ""} onChange={ev => up("fin", ev.target.value)} style={{ ...S.inp, width:135, padding:"3px 6px" }} /></label>
+                <label><input type="number" min="0" step="0.5" value={a.hs} onChange={ev => up("hs", Number(ev.target.value))} style={{ ...S.inp, width:60, padding:"3px 6px" }} /> h/sem</label>
+                <input type="text" placeholder="note" value={a.note || ""} onChange={ev => up("note", ev.target.value)} style={{ ...S.inp, width:150, padding:"3px 6px" }} />
+                <button onClick={() => patch(e.id, arr => arr.filter((_, j) => j !== i))} style={{ ...S.btn, ...S.btnD, padding:"2px 8px", fontSize:11 }}>✕</button>
+              </div>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Planning27Tab({ team, setTeam, plan, setPlan }) {
+  const [year, setYear] = useState(2027);
+  const [month, setMonth] = useState(3);
+  const [sel, setSel] = useState(null);
+
+  const cfg = p27Cfg(plan, year);
+  const days = plan.days || {};
+  const mascotMax = Number(plan.mascotMax || 40);
+  const excl = plan.mascotExclu || {};
+
+  const empById = id => team.find(e => e.id === id);
+  const empsOn = ds => team.filter(e => e.actif !== false && (!e.debut || e.debut <= ds) && (!e.fin || e.fin >= ds));
+  const colorOf = id => { const e = empById(id); return e && e.color ? e.color : "#9E9E9E"; };
+  const nameOf = id => { const e = empById(id); return e ? (e.prenom || e.nom || "?") : "(retiré)"; };
+
+  const setItems = (ds, items) => setPlan(p => {
+    const dd = Object.assign({}, p.days || {});
+    if (items.length) dd[ds] = items; else delete dd[ds];
+    return Object.assign({}, p, { days: dd });
+  });
+  const setCfg = (k, v) => setPlan(p => {
+    const c = Object.assign({}, p.cfg || {});
+    c[year] = Object.assign({}, c[year] || {}, { [k]: v });
+    return Object.assign({}, p, { cfg: c });
+  });
+  const setNeed = (ds, v) => setPlan(p => {
+    const n = Object.assign({}, p.need || {});
+    if (v === "" || v === null) delete n[ds]; else n[ds] = Number(v);
+    return Object.assign({}, p, { need: n });
+  });
+  const setMeta = (k, v) => setPlan(p => Object.assign({}, p, { [k]: v }));
+
+  // ── calculs année : heures par personne, mascotte, besoin, alertes ──
+  const stats = React.useMemo(() => {
+    const hours = {}, hoursMonth = {}, mascot = {}, weeks = {};
+    let planned = 0, needH = 0, short = 0;
+    Object.keys(days).forEach(ds => {
+      if (ds.slice(0,4) !== String(year)) return;
+      const m = Number(ds.slice(5,7));
+      const wk = p27Mon(ds);
+      days[ds].forEach(it => {
+        const h = Number(it.h) || 0;
+        hours[it.e] = (hours[it.e] || 0) + h;
+        planned += h;
+        if (m === month) hoursMonth[it.e] = (hoursMonth[it.e] || 0) + h;
+        const k = it.e + "|" + wk;
+        weeks[k] = (weeks[k] || 0) + h;
+        if (Number(it.m) > 0) {
+          mascot[it.e] = mascot[it.e] || { n:0, min:0 };
+          mascot[it.e].n += 1; mascot[it.e].min += Number(it.m);
+        }
+      });
+    });
+    // besoin annuel (heures) et jours en sous-effectif
+    const start = new Date(year, 0, 1, 12);
+    for (let i = 0; i < 366; i++) {
+      const d = new Date(start.getTime() + i*86400000);
+      if (d.getFullYear() !== year) break;
+      const ds = p27Fmt(d);
+      const t = p27Tpl(ds, cfg);
+      if (t === null) continue;
+      needH += t[1];
+      const need = p27Need(ds, cfg, plan);
+      const have = new Set((days[ds] || []).map(it => it.e)).size;
+      if (need !== null && have < need) short++;
+    }
+    const alerts = [];
+    Object.keys(weeks).forEach(k => {
+      const parts = k.split("|");
+      const h = weeks[k];
+      const ct = p27Contract(empById(parts[0]), parts[1]);
+      if (ct && !ct.modulable && Number(ct.hs) > 0 && h > Number(ct.hs) + 0.01) {
+        alerts.push({ lvl:"orange", txt: nameOf(parts[0]) + " — semaine du " + parts[1].slice(8,10) + "/" + parts[1].slice(5,7) + " : " + h + " h planifiées pour un contrat de " + ct.hs + " h (avenant ou heures complémentaires à prévoir)" });
+      }
+      if (h > 48) alerts.push({ lvl:"red", txt: nameOf(parts[0]) + " — semaine du " + parts[1].slice(8,10) + "/" + parts[1].slice(5,7) + " : " + h + " h (max légal 48 h)" });
+      else if (h > 42) alerts.push({ lvl:"orange", txt: nameOf(parts[0]) + " — semaine du " + parts[1].slice(8,10) + "/" + parts[1].slice(5,7) + " : " + h + " h (au-delà de 42 h : heures supplémentaires)" });
+    });
+    return { hours, hoursMonth, mascot, planned, needH: Math.round(needH), short, alerts };
+  }, [plan, year, month, team]);
+
+  // ── éditeur de journée ──
+  const toggleSlot = (ds, empId, slot) => {
+    const items = (days[ds] || []).slice();
+    const idx = items.findIndex(it => it.e === empId && it.s === slot);
+    if (idx >= 0) items.splice(idx, 1);
+    else items.push({ e: empId, s: slot, h: P27_SLOTS[slot].h, p: "Polyvalent", m: 0 });
+    setItems(ds, items);
+  };
+  const patchItem = (ds, i, patch) => {
+    const items = (days[ds] || []).map((it, j) => j === i ? Object.assign({}, it, patch) : it);
+    setItems(ds, items);
+  };
+  const dayMascot = ds => (days[ds] || []).reduce((s, it) => s + (Number(it.m) || 0), 0);
+  const suggestMascot = ds => {
+    const items = (days[ds] || []).slice();
+    if (dayMascot(ds) + 20 > mascotMax) { alert("Durée maximale de mascotte par jour atteinte (" + mascotMax + " min)."); return; }
+    let best = -1, bestN = 1e9;
+    items.forEach((it, i) => {
+      if (Number(it.m) > 0 || excl[it.e]) return;
+      const n = (stats.mascot[it.e] || { n:0 }).n;
+      if (n < bestN) { bestN = n; best = i; }
+    });
+    if (best < 0) { alert("Personne de disponible pour la mascotte ce jour-là (déjà placée, exclue, ou personne planifiée)."); return; }
+    items[best] = Object.assign({}, items[best], { m: 20 });
+    setItems(ds, items);
+  };
+
+  // ── grille du mois ──
+  const first = new Date(year, month-1, 1, 12);
+  const lead = (first.getDay() + 6) % 7;
+  const dim = new Date(year, month, 0).getDate();
+  const cells = [];
+  for (let i = 0; i < lead; i++) cells.push(null);
+  for (let d = 1; d <= dim; d++) cells.push(year+"-"+p27Pad(month)+"-"+p27Pad(d));
+
+  const activeTeamYear = team.filter(e => e.actif !== false && (!e.fin || e.fin >= year+"-01-01") && (!e.debut || e.debut <= year+"-12-31"));
+  const selItems = sel ? (days[sel] || []) : [];
+  const selNeed = sel ? p27Need(sel, cfg, plan) : null;
+  const card = S.card;
+
+  return (
+    <div>
+      <div style={{ display:"flex", alignItems:"center", gap:10, flexWrap:"wrap", marginBottom:12 }}>
+        <span style={{ fontSize:15, fontWeight:800, color:"#2E7D32" }}>📆 Planning pluriannuel</span>
+        {[2027, 2028, 2029].map(y => (
+          <button key={y} onClick={() => { setYear(y); setSel(null); }} style={{ ...S.btn, ...(year===y ? S.btnG : S.btnS), padding:"6px 14px" }}>{y}</button>
+        ))}
+      </div>
+
+      <div style={{ ...card, marginBottom:12, display:"flex", gap:14, flexWrap:"wrap", alignItems:"flex-end" }}>
+        <div>
+          <label style={S.lbl}>Ouverture au public</label>
+          <input type="date" value={cfg.open} onChange={e => setCfg("open", e.target.value)} style={{ ...S.inp, width:160 }} />
+        </div>
+        <div>
+          <label style={S.lbl}>Dernier jour (fin vacances Toussaint)</label>
+          <input type="date" value={cfg.close} onChange={e => setCfg("close", e.target.value)} style={{ ...S.inp, width:160 }} />
+        </div>
+        <div>
+          <label style={S.lbl}>Mascotte : max / jour (min)</label>
+          <input type="number" min="0" step="5" value={mascotMax} onChange={e => setMeta("mascotMax", Number(e.target.value))} style={{ ...S.inp, width:110 }} />
+        </div>
+        {!cfg.closeKnown && (
+          <div style={{ fontSize:11, color:"#E65100", background:"#FFF3E0", padding:"6px 10px", borderRadius:8, maxWidth:300 }}>
+            ⚠️ Date de fermeture {year} non renseignée (calendrier scolaire pas encore publié). Par défaut : 7 novembre. À confirmer.
+          </div>
+        )}
+      </div>
+
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))", gap:10, marginBottom:12 }}>
+        <div style={card}><div style={S.lbl}>Besoin estimé {year}</div><div style={{ fontSize:20, fontWeight:800, color:"#2E7D32" }}>{stats.needH} h</div><div style={{ fontSize:10, color:"#9E9E9E" }}>modèle réel 2026 reconduit</div></div>
+        <div style={card}><div style={S.lbl}>Heures planifiées</div><div style={{ fontSize:20, fontWeight:800, color:"#1565C0" }}>{stats.planned} h</div><div style={{ fontSize:10, color:"#9E9E9E" }}>écart : {stats.planned - stats.needH} h</div></div>
+        <div style={card}><div style={S.lbl}>Jours en sous-effectif</div><div style={{ fontSize:20, fontWeight:800, color: stats.short ? "#C62828" : "#2E7D32" }}>{stats.short}</div><div style={{ fontSize:10, color:"#9E9E9E" }}>personnes placées &lt; besoin</div></div>
+      </div>
+
+      {stats.alerts.length > 0 && (
+        <div style={{ ...card, marginBottom:12, borderColor:"#FFCDD2" }}>
+          <div style={{ ...S.lbl, color:"#C62828" }}>Alertes durée du travail</div>
+          {stats.alerts.slice(0, 8).map((a, i) => (
+            <div key={i} style={{ fontSize:12, color: a.lvl === "red" ? "#C62828" : "#E65100", marginTop:3 }}>{a.lvl === "red" ? "⛔" : "⚠️"} {a.txt}</div>
+          ))}
+        </div>
+      )}
+
+      <div style={{ ...card, marginBottom:12 }}>
+        <div style={S.lbl}>Équipe {year} — une couleur par personne</div>
+        {activeTeamYear.length === 0 && <div style={{ fontSize:12, color:"#9E9E9E" }}>Aucune personne active en {year}. Ajoutez-la dans l'onglet Équipe (dates de contrat comprises).</div>}
+        <div style={{ display:"flex", flexDirection:"column", gap:6 }}>
+          {activeTeamYear.map(e => {
+            const mc = stats.mascot[e.id] || { n:0, min:0 };
+            return (
+              <div key={e.id} style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap", fontSize:12 }}>
+                <span style={{ width:16, height:16, borderRadius:"50%", background:e.color || "#9E9E9E", display:"inline-block" }}></span>
+                <b style={{ minWidth:90 }}>{e.prenom || e.nom}</b>
+                <select value={e.color || ""} onChange={ev => setTeam(p => p.map(x => x.id === e.id ? Object.assign({}, x, { color: ev.target.value }) : x))} style={{ ...S.inp, width:120, padding:"4px 6px" }}>
+                  {P27_COLORS.map(c => <option key={c.id} value={c.hex}>{c.label}</option>)}
+                  {!P27_COLORS.some(c => c.hex === e.color) && <option value={e.color || ""}>Personnalisée</option>}
+                </select>
+                <span style={{ color:"#616161" }}>{e.contrat}</span>
+                <span style={{ color:"#1565C0" }}>{stats.hours[e.id] || 0} h / an · {stats.hoursMonth[e.id] || 0} h ce mois</span>
+                <span style={{ color:"#6A1B9A" }}>🌳 {mc.n} fois ({mc.min} min)</span>
+                <label style={{ color:"#9E9E9E", cursor:"pointer" }}>
+                  <input type="checkbox" checked={!!excl[e.id]} onChange={ev => setMeta("mascotExclu", Object.assign({}, excl, { [e.id]: ev.target.checked }))} /> exclu(e) de la mascotte
+                </label>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div style={{ display:"flex", gap:4, flexWrap:"wrap", marginBottom:8 }}>
+        {P27_MONTHS.map((m, i) => (
+          <button key={m} onClick={() => { setMonth(i+1); setSel(null); }} style={{ ...S.btn, ...(month===i+1 ? S.btnG : S.btnS), padding:"5px 10px", fontSize:11 }}>{m}</button>
+        ))}
+      </div>
+
+      <div style={{ ...card, padding:10, marginBottom:12 }}>
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(7,minmax(0,1fr))", gap:4 }}>
+          {P27_WD.map(w => <div key={w} style={{ textAlign:"center", fontSize:10, fontWeight:700, color:"#9E9E9E" }}>{w}</div>)}
+          {cells.map((ds, i) => {
+            if (!ds) return <div key={"b"+i}></div>;
+            const need = p27Need(ds, cfg, plan);
+            const items = days[ds] || [];
+            const have = new Set(items.map(it => it.e)).size;
+            const under = need !== null && have < need;
+            const perEmp = {};
+            items.forEach(it => { perEmp[it.e] = (perEmp[it.e] || 0) + (Number(it.h) || 0); });
+            const over10 = Object.keys(perEmp).some(k => perEmp[k] > 10);
+            const isSel = sel === ds;
+            return (
+              <div key={ds} onClick={() => setSel(isSel ? null : ds)} style={{ minHeight:78, border: isSel ? "2px solid #2E7D32" : "1px solid #E0E0E0", borderRadius:8, padding:4, cursor:"pointer", background: need === null ? "#FAFAFA" : (under ? "#FFF8E1" : "#fff"), overflow:"hidden" }}>
+                <div style={{ display:"flex", justifyContent:"space-between", fontSize:10 }}>
+                  <b>{Number(ds.slice(8,10))}</b>
+                  {need !== null ? <span style={{ color: under ? "#E65100" : "#2E7D32", fontWeight:700 }}>🎯{need}</span> : <span style={{ color:"#BDBDBD" }}>hors saison</span>}
+                </div>
+                {items.map((it, j) => (
+                  <div key={j} style={{ background: colorOf(it.e), color:"#fff", borderRadius:4, fontSize:9, padding:"1px 3px", marginTop:2, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>
+                    {P27_SLOTS[it.s] ? P27_SLOTS[it.s].ic : ""} {nameOf(it.e)} {it.h}h{Number(it.m) > 0 ? " 🌳" : ""}
+                  </div>
+                ))}
+                {over10 && <div style={{ fontSize:9, color:"#C62828", fontWeight:700 }}>⛔ &gt;10 h</div>}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {sel && (
+        <div style={{ ...card, marginBottom:12, borderColor:"#A5D6A7" }}>
+          <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", flexWrap:"wrap", gap:8, marginBottom:8 }}>
+            <b style={{ fontSize:14, color:"#1B5E20" }}>{new Date(sel+"T12:00:00").toLocaleDateString("fr-FR", { weekday:"long", day:"numeric", month:"long", year:"numeric" })}</b>
+            <div style={{ display:"flex", gap:8, alignItems:"center", fontSize:12 }}>
+              <label>Besoin (personnes) :</label>
+              <input type="number" min="0" value={selNeed === null ? "" : selNeed} onChange={e => setNeed(sel, e.target.value)} style={{ ...S.inp, width:70, padding:"4px 8px" }} />
+              <button onClick={() => suggestMascot(sel)} style={{ ...S.btn, ...S.btnS, padding:"5px 10px", fontSize:11 }}>🌳 Suggérer la mascotte (20 min)</button>
+            </div>
+          </div>
+          {empsOn(sel).length === 0 && <div style={{ fontSize:12, color:"#9E9E9E" }}>Personne sous contrat ce jour-là. Vérifiez les dates de contrat dans l'onglet Équipe.</div>}
+          {empsOn(sel).map(e => (
+            <div key={e.id} style={{ display:"flex", alignItems:"center", gap:6, flexWrap:"wrap", padding:"5px 0", borderTop:"1px solid #F1F8E9" }}>
+              <span style={{ width:14, height:14, borderRadius:"50%", background:e.color, display:"inline-block" }}></span>
+              <b style={{ minWidth:80, fontSize:12 }}>{e.prenom || e.nom}</b>
+              {Object.keys(P27_SLOTS).map(s => {
+                const on = selItems.some(it => it.e === e.id && it.s === s);
+                return <button key={s} onClick={() => toggleSlot(sel, e.id, s)} style={{ ...S.btn, padding:"4px 9px", fontSize:11, background: on ? e.color : "#F5F5F5", color: on ? "#fff" : "#616161" }}>{P27_SLOTS[s].ic} {P27_SLOTS[s].lab}</button>;
+              })}
+            </div>
+          ))}
+          {selItems.length > 0 && <div style={{ ...S.lbl, marginTop:10 }}>Détail des postes</div>}
+          {selItems.map((it, i) => (
+            <div key={i} style={{ display:"flex", alignItems:"center", gap:6, flexWrap:"wrap", fontSize:12, marginTop:4 }}>
+              <span style={{ background: colorOf(it.e), color:"#fff", borderRadius:5, padding:"2px 8px", minWidth:110 }}>{P27_SLOTS[it.s] ? P27_SLOTS[it.s].ic : ""} {nameOf(it.e)}</span>
+              <input type="number" min="0" step="0.5" value={it.h} onChange={e => patchItem(sel, i, { h: Number(e.target.value) })} style={{ ...S.inp, width:64, padding:"4px 6px" }} /> h
+              <select value={it.p} onChange={e => patchItem(sel, i, { p: e.target.value })} style={{ ...S.inp, width:140, padding:"4px 6px" }}>
+                {P27_POSTES.map(p => <option key={p} value={p}>{p}</option>)}
+              </select>
+              <label style={{ cursor:"pointer" }}>
+                <input type="checkbox" checked={Number(it.m) > 0} onChange={e => patchItem(sel, i, { m: e.target.checked ? 20 : 0 })} /> 🌳 mascotte
+              </label>
+              {Number(it.m) > 0 && <input type="number" min="5" step="5" value={it.m} onChange={e => patchItem(sel, i, { m: Number(e.target.value) })} style={{ ...S.inp, width:60, padding:"4px 6px" }} />}
+              {Number(it.m) > 0 && <span style={{ color:"#9E9E9E" }}>min</span>}
+              <button onClick={() => setItems(sel, selItems.filter((_, j) => j !== i))} style={{ ...S.btn, ...S.btnD, padding:"3px 8px", fontSize:11 }}>✕</button>
+            </div>
+          ))}
+          {dayMascot(sel) > mascotMax && <div style={{ fontSize:11, color:"#C62828", marginTop:6 }}>⛔ Mascotte : {dayMascot(sel)} min ce jour-là, au-dessus du maximum de {mascotMax} min.</div>}
+        </div>
+      )}
+
+      <AvenantsPanel team={team} setTeam={setTeam} year={year} />
+
+      <div style={{ fontSize:10, color:"#9E9E9E" }}>
+        🎯 = nombre de personnes conseillé (moyenne réelle 2026 pour ce mois et ce jour de semaine) · Fond orange = moins de personnes placées que le besoin · ☀️ matin · 🌙 soir · 🌳 mascotte · VERSION BÊTA : ces données sont des données de test.
+      </div>
+    </div>
+  );
+}
+
+const DEMO_TEAM = [
+  { id:"sally", prenom:"Sally", nom:"", color:"#F9A825", actif:true, contrat:"CDD (à définir)", debut:"2027-01-01", fin:"2027-11-07",
+    avenants:[
+      { id:"a1", type:"CDD heures fixes", signe:"", debut:"2027-01-01", fin:"2027-01-31", hs:7, modulable:false, note:"Janvier" },
+      { id:"a2", type:"CDD heures fixes", signe:"", debut:"2027-02-01", fin:"2027-03-30", hs:24, modulable:false, note:"Prospection" },
+      { id:"a3", type:"CDD saisonnier modulable", signe:"", debut:"2027-03-31", fin:"2027-11-07", hs:35, modulable:true, note:"Saison" } ] },
+  { id:"p2", prenom:"Camille (fictive)", nom:"", color:"#2E7D32", actif:true, contrat:"CDD saisonnier", debut:"2027-03-31", fin:"2027-11-07",
+    avenants:[ { id:"b1", type:"CDD heures fixes", signe:"", debut:"2027-03-31", fin:"2027-11-07", hs:20, modulable:false, note:"" } ] },
+  { id:"p3", prenom:"Noa (fictif)", nom:"", color:"#1565C0", actif:true, contrat:"CDD saisonnier", debut:"2027-03-31", fin:"2027-11-07", avenants:[] }
+];
+const DEMO_PLAN = { days:{
+  "2027-01-12":[{e:"sally",s:"J",h:7,p:"Prospection",m:0}],
+  "2027-03-25":[{e:"sally",s:"S",h:5,p:"Communication",m:0}],
+  "2027-04-03":[{e:"sally",s:"J",h:7,p:"Billetterie",m:20},{e:"p2",s:"J",h:7,p:"Snack",m:0},{e:"p3",s:"M",h:4,p:"Anniversaires",m:0}],
+  "2027-04-04":[{e:"sally",s:"J",h:7,p:"Polyvalent",m:0},{e:"p2",s:"J",h:7,p:"Snack",m:20}],
+  "2027-04-07":[{e:"sally",s:"J",h:11,p:"Animation",m:0}]
+}, mascotExclu:{} };
+function Demo() {
+  const [team, setTeamRaw] = useState(DEMO_TEAM);
+  const [plan, setPlanRaw] = useState(DEMO_PLAN);
+  const setTeam = f => setTeamRaw(p => typeof f === "function" ? f(p) : f);
+  const setPlan = f => setPlanRaw(p => typeof f === "function" ? f(p) : f);
+  return (
+    <div>
+      <div style={{background:"#E65100",color:"#fff",padding:"10px 16px",fontWeight:700,fontSize:13}}>DÉMO — données fictives en mémoire, rien n'est enregistré. Rechargez la page pour repartir de zéro.</div>
+      <div style={{padding:16,maxWidth:1150,margin:"0 auto"}}>
+        <Planning27Tab team={team} setTeam={setTeam} plan={plan} setPlan={setPlan} />
+      </div>
+    </div>
+  );
+}
+ReactDOM.createRoot(document.getElementById("root")).render(<Demo />);
+</script></body></html>

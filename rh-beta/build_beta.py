@@ -106,3 +106,61 @@ html = re.sub(r"<title>.*?</title>", "<title>BÊTA 2027+ — AbracadaParc RH</ti
 
 open(OUT, "w", encoding="utf-8").write(html)
 print("OK ->", OUT, len(html), "octets")
+
+# 7. Page de démonstration (sans connexion, sans Firebase, données fictives en mémoire)
+DEMO = """<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DÉMO — Planning 2027+ (données fictives)</title>
+<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.26.4/babel.min.js"></script>
+</head><body style="margin:0;background:#F4F8F4;font-family:system-ui,-apple-system,'Segoe UI',sans-serif">
+<div id="root"></div>
+<script type="text/babel">
+const { useState } = React;
+const S = {
+  card: { background:"#fff", borderRadius:12, border:"1px solid #E8F5E9", padding:"16px 20px" },
+  btn:  { padding:"8px 16px", borderRadius:8, border:"none", cursor:"pointer", fontSize:13, fontWeight:600, fontFamily:"inherit" },
+  btnG: { background:"#2E7D32", color:"#fff" },
+  btnS: { background:"#F1F8E9", color:"#2E7D32", border:"1px solid #C8E6C9" },
+  btnD: { background:"#FFEBEE", color:"#C62828" },
+  inp:  { width:"100%", padding:"8px 12px", borderRadius:8, border:"1.5px solid #C8E6C9", fontSize:13, outline:"none", boxSizing:"border-box", fontFamily:"inherit" },
+  lbl:  { display:"block", fontSize:11, fontWeight:700, color:"#558B2F", textTransform:"uppercase", letterSpacing:"0.06em", marginBottom:4 },
+};
+__COMP__
+const DEMO_TEAM = [
+  { id:"sally", prenom:"Sally", nom:"", color:"#F9A825", actif:true, contrat:"CDD (à définir)", debut:"2027-01-01", fin:"2027-11-07",
+    avenants:[
+      { id:"a1", type:"CDD heures fixes", signe:"", debut:"2027-01-01", fin:"2027-01-31", hs:7, modulable:false, note:"Janvier" },
+      { id:"a2", type:"CDD heures fixes", signe:"", debut:"2027-02-01", fin:"2027-03-30", hs:24, modulable:false, note:"Prospection" },
+      { id:"a3", type:"CDD saisonnier modulable", signe:"", debut:"2027-03-31", fin:"2027-11-07", hs:35, modulable:true, note:"Saison" } ] },
+  { id:"p2", prenom:"Camille (fictive)", nom:"", color:"#2E7D32", actif:true, contrat:"CDD saisonnier", debut:"2027-03-31", fin:"2027-11-07",
+    avenants:[ { id:"b1", type:"CDD heures fixes", signe:"", debut:"2027-03-31", fin:"2027-11-07", hs:20, modulable:false, note:"" } ] },
+  { id:"p3", prenom:"Noa (fictif)", nom:"", color:"#1565C0", actif:true, contrat:"CDD saisonnier", debut:"2027-03-31", fin:"2027-11-07", avenants:[] }
+];
+const DEMO_PLAN = { days:{
+  "2027-01-12":[{e:"sally",s:"J",h:7,p:"Prospection",m:0}],
+  "2027-03-25":[{e:"sally",s:"S",h:5,p:"Communication",m:0}],
+  "2027-04-03":[{e:"sally",s:"J",h:7,p:"Billetterie",m:20},{e:"p2",s:"J",h:7,p:"Snack",m:0},{e:"p3",s:"M",h:4,p:"Anniversaires",m:0}],
+  "2027-04-04":[{e:"sally",s:"J",h:7,p:"Polyvalent",m:0},{e:"p2",s:"J",h:7,p:"Snack",m:20}],
+  "2027-04-07":[{e:"sally",s:"J",h:11,p:"Animation",m:0}]
+}, mascotExclu:{} };
+function Demo() {
+  const [team, setTeamRaw] = useState(DEMO_TEAM);
+  const [plan, setPlanRaw] = useState(DEMO_PLAN);
+  const setTeam = f => setTeamRaw(p => typeof f === "function" ? f(p) : f);
+  const setPlan = f => setPlanRaw(p => typeof f === "function" ? f(p) : f);
+  return (
+    <div>
+      <div style={{background:"#E65100",color:"#fff",padding:"10px 16px",fontWeight:700,fontSize:13}}>DÉMO — données fictives en mémoire, rien n'est enregistré. Rechargez la page pour repartir de zéro.</div>
+      <div style={{padding:16,maxWidth:1150,margin:"0 auto"}}>
+        <Planning27Tab team={team} setTeam={setTeam} plan={plan} setPlan={setPlan} />
+      </div>
+    </div>
+  );
+}
+ReactDOM.createRoot(document.getElementById("root")).render(<Demo />);
+</script></body></html>
+"""
+open(os.path.join(HERE, "demo.html"), "w", encoding="utf-8").write(DEMO.replace("__COMP__", comp))
+print("OK -> demo.html")
