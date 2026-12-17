@@ -1123,19 +1123,31 @@ window.abrImport2026 = function (setTeam, setShifts, done) {
     var sh = res[0] || {}, tm = res[1] || {};
     var list = (Array.isArray(tm) ? tm : Object.keys(tm).map(function (k) { return tm[k]; })).filter(function (e) { return e && e.id; })
       .sort(function (a, b) { return String(a.debut).localeCompare(String(b.debut)); });
-    var map = {}, ht = [];
-    list.forEach(function (e, i) {
-      var id = "h26_" + (i + 1); map[e.id] = id;
-      ht.push({ id: id, prenom: "Salarié " + (i + 1), nom: "", color: e.color || "#9E9E9E", actif: true, hist26: true, debut: e.debut || "2026-01-01", fin: e.fin || "2026-12-31", contrat: "Historique 2026", poste: "Polyvalent", heures_mois: 0, avenants: [] });
+    // Une même personne peut avoir plusieurs fiches (CDD puis apprentissage, doublons) : on la regroupe par nom
+    function pkey(e) { return String((e.prenom || "") + " " + (e.nom || "")).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]/g, "") || ("id" + e.id); }
+    var map = {}, ht = [], byKey = {};
+    list.forEach(function (e) {
+      var kk = pkey(e), cur = byKey[kk];
+      if (!cur) {
+        var n = ht.length + 1;
+        cur = { id: "h26_" + n, prenom: "Salarié " + n, nom: "", color: e.color || "#9E9E9E", actif: true, hist26: true, debut: e.debut || "2026-01-01", fin: e.fin || "2026-12-31", contrat: "Historique 2026", poste: "Polyvalent", heures_mois: 0, avenants: [], hv: 2 };
+        byKey[kk] = cur; ht.push(cur);
+      } else {
+        if (e.debut && e.debut < cur.debut) cur.debut = e.debut;
+        if (e.fin && e.fin > cur.fin) cur.fin = e.fin;
+      }
+      map[e.id] = cur.id;
     });
     var out = {};
     Object.keys(sh).forEach(function (k) {
       var ds = k.slice(-10), eid = k.slice(0, -11);
       if (!map[eid] || !sh[k] || !sh[k].type) return;
-      out[map[eid] + "_" + ds] = { type: sh[k].type, deb: sh[k].deb, fin: sh[k].fin, h: sh[k].h };
+      var ok = map[eid] + "_" + ds;
+      if (out[ok] && out[ok].type === "travail" && sh[k].type !== "travail") return;
+      out[ok] = { type: sh[k].type, deb: sh[k].deb, fin: sh[k].fin, h: sh[k].h };
     });
     setTeam(function (p) { var base = (p || []).filter(function (e) { return !(e && e.hist26); }); return base.concat(ht); });
-    setShifts(function (p) { return Object.assign({}, p || {}, out); });
+    setShifts(function (p) { var keep = {}; Object.keys(p || {}).forEach(function (k) { if (k.indexOf("h26_") !== 0) keep[k] = p[k]; }); return Object.assign(keep, out); });
     if (done) done(ht.length, Object.keys(out).length);
   });
 };

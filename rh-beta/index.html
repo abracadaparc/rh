@@ -2039,7 +2039,8 @@ const { useState, useEffect, useRef, useCallback } = React;
 
 // ─── CONSTANTS ───────────────────────────────────────────────────────────────
 
-const CA_TARGET       = 300000;
+const CA_TARGET       = 196000;   // objectif 2027 = CA caisse 2026 (178 033 €) + 10 %
+const CA_2026         = 178033;   // réel 2026 : total caisse Popina TTC jusqu'au 1er novembre
 const CA_2024         = 114000;
 const CA_2025         = 192000;
 const TICKET_MOY      = 55;
@@ -2290,7 +2291,7 @@ function Modal({ title, onClose, children, wide }) {
 // ─── DASHBOARD TAB ───────────────────────────────────────────────────────────
 
 function DashboardTab({ dayLevels }) {
-  const ca2026Growth = Math.round((CA_TARGET/CA_2025 - 1)*100);
+  const ca2026Growth = Math.round((CA_TARGET/CA_2026 - 1)*100);
   const visitors_needed = Math.round(CA_TARGET / TICKET_MOY);
   const visitors_breakeven = Math.round(BREAKEVEN_CA / TICKET_MOY);
   const gap = Math.round(BREAKEVEN_CA - CA_TARGET);
@@ -2358,7 +2359,7 @@ function DashboardTab({ dayLevels }) {
           <span style={{ fontSize:24, flexShrink:0 }}>🚨</span>
           <div>
             <div style={{ fontSize:15, fontWeight:800, color:"#BF360C", marginBottom:6 }}>
-              Seuil de rentabilité réel : {Math.round(BREAKEVEN_CA/1000)}k € — ton CA cible de 300k€ est en-dessous de {gap.toLocaleString("fr")} €
+              Seuil de rentabilité réel : {Math.round(BREAKEVEN_CA/1000)}k € — ton CA cible de {Math.round(CA_TARGET/1000)}k€ est en-dessous de {gap.toLocaleString("fr")} €
             </div>
             <div style={{ fontSize:12, color:"#BF360C", lineHeight:1.9 }}>
               <strong>Charges saison (7 mois) :</strong> 43 000 € × 7 = <strong>301 000 €</strong><br/>
@@ -2372,7 +2373,7 @@ function DashboardTab({ dayLevels }) {
 
       {/* KPIs */}
       <div style={{ display:"grid", gridTemplateColumns:"repeat(4,1fr)", gap:12, marginBottom:18 }}>
-        <Kpi label="CA cible (ambition)"       val="300 000 €" sub={`+${ca2026Growth}% vs 2025`}      color="#2E7D32" />
+        <Kpi label="CA cible 2027"       val={`${CA_TARGET.toLocaleString("fr")} €`} sub={`+${ca2026Growth}% vs 2026 (caisse)`}      color="#2E7D32" />
         <Kpi label="Seuil de rentabilité réel"  val={`~${Math.round(BREAKEVEN_CA/1000)} 000 €`} sub={`Écart : +${gap.toLocaleString("fr")} €`} color="#BF360C" alert />
         <Kpi label="Prêt mensuel (12 mois)"     val={`${LOAN_MONTHLY.toLocaleString("fr")} €`}  sub={`${Math.round(LOAN_MONTHLY*12/1000)}k €/an`} color="#6A1B9A" />
         <Kpi label="Charges hiver/mois (fermé)" val={`~${Math.round(CHARGES_WINTER/1000*10)/10}k €`} sub="Prêt + t1 + frais min." color="#1565C0" />
@@ -2383,9 +2384,10 @@ function DashboardTab({ dayLevels }) {
         <div style={S.card}>
           <div style={{ fontSize:14, fontWeight:700, color:"#2E7D32", marginBottom:16 }}>CA — Progression & Seuils</div>
           {caBar(CA_2024, "#BDBDBD", "2024 — Réel", false)}
-          {caBar(CA_2025, "#1565C0", "2025 — Réel", false)}
-          {caBar(CA_TARGET, "#2E7D32", "2026 — Cible ambition", true)}
-          {caBar(BREAKEVEN_CA, "#E53935", "2026 — Seuil rentabilité réel", false)}
+          {caBar(CA_2025, "#1565C0", "2025 — saisi (caisse : 149 k€, à vérifier)", false)}
+          {caBar(CA_2026, "#0277BD", "2026 — Réel (caisse TTC)", false)}
+          {caBar(CA_TARGET, "#2E7D32", "2027 — Objectif", true)}
+          {caBar(BREAKEVEN_CA, "#E53935", "2027 — Seuil rentabilité", false)}
           <div style={{ marginTop:10, display:"flex", alignItems:"center", gap:6 }}>
             <span style={{ width:14, height:3, background:"#E53935", display:"inline-block", borderRadius:2 }} />
             <span style={{ fontSize:11, color:"#E53935", fontWeight:600 }}>Ligne rouge = seuil à franchir impérativement</span>
@@ -2457,7 +2459,7 @@ function DashboardTab({ dayLevels }) {
             ))}
           </div>
           <div style={{ fontSize:11, color:"#757575", lineHeight:1.7, borderTop:"1px solid #F1F8E9", paddingTop:12 }}>
-            <strong style={{ color:"#2E7D32" }}>Répartition recommandée 2026 :</strong><br/>
+            <strong style={{ color:"#2E7D32" }}>Répartition recommandée 2027 :</strong><br/>
             BAS : début/fin saison, pluie (env. 20 jours)<br/>
             NORMAL : gros de la saison (env. 90 jours)<br/>
             PIC : juillet–août + WE vacances (env. 30 jours)
@@ -5558,7 +5560,7 @@ function notifierEquipe(team, shifts, monday) {
 Voici votre planning pour la semaine du ${dateDebut} au ${dateFin} :
 
 ${lines.join("\n")}
-Pensez à vérifier votre planning complet sur : abracadaparc-rh.netlify.app
+Pensez à vérifier votre planning complet sur : abracadaparc.github.io/rh/
 
 En cas de question, répondez à cet email.
 
@@ -9551,19 +9553,31 @@ window.abrImport2026 = function (setTeam, setShifts, done) {
     var sh = res[0] || {}, tm = res[1] || {};
     var list = (Array.isArray(tm) ? tm : Object.keys(tm).map(function (k) { return tm[k]; })).filter(function (e) { return e && e.id; })
       .sort(function (a, b) { return String(a.debut).localeCompare(String(b.debut)); });
-    var map = {}, ht = [];
-    list.forEach(function (e, i) {
-      var id = "h26_" + (i + 1); map[e.id] = id;
-      ht.push({ id: id, prenom: "Salarié " + (i + 1), nom: "", color: e.color || "#9E9E9E", actif: true, hist26: true, debut: e.debut || "2026-01-01", fin: e.fin || "2026-12-31", contrat: "Historique 2026", poste: "Polyvalent", heures_mois: 0, avenants: [] });
+    // Une même personne peut avoir plusieurs fiches (CDD puis apprentissage, doublons) : on la regroupe par nom
+    function pkey(e) { return String((e.prenom || "") + " " + (e.nom || "")).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]/g, "") || ("id" + e.id); }
+    var map = {}, ht = [], byKey = {};
+    list.forEach(function (e) {
+      var kk = pkey(e), cur = byKey[kk];
+      if (!cur) {
+        var n = ht.length + 1;
+        cur = { id: "h26_" + n, prenom: "Salarié " + n, nom: "", color: e.color || "#9E9E9E", actif: true, hist26: true, debut: e.debut || "2026-01-01", fin: e.fin || "2026-12-31", contrat: "Historique 2026", poste: "Polyvalent", heures_mois: 0, avenants: [], hv: 2 };
+        byKey[kk] = cur; ht.push(cur);
+      } else {
+        if (e.debut && e.debut < cur.debut) cur.debut = e.debut;
+        if (e.fin && e.fin > cur.fin) cur.fin = e.fin;
+      }
+      map[e.id] = cur.id;
     });
     var out = {};
     Object.keys(sh).forEach(function (k) {
       var ds = k.slice(-10), eid = k.slice(0, -11);
       if (!map[eid] || !sh[k] || !sh[k].type) return;
-      out[map[eid] + "_" + ds] = { type: sh[k].type, deb: sh[k].deb, fin: sh[k].fin, h: sh[k].h };
+      var ok = map[eid] + "_" + ds;
+      if (out[ok] && out[ok].type === "travail" && sh[k].type !== "travail") return;
+      out[ok] = { type: sh[k].type, deb: sh[k].deb, fin: sh[k].fin, h: sh[k].h };
     });
     setTeam(function (p) { var base = (p || []).filter(function (e) { return !(e && e.hist26); }); return base.concat(ht); });
-    setShifts(function (p) { return Object.assign({}, p || {}, out); });
+    setShifts(function (p) { var keep = {}; Object.keys(p || {}).forEach(function (k) { if (k.indexOf("h26_") !== 0) keep[k] = p[k]; }); return Object.assign(keep, out); });
     if (done) done(ht.length, Object.keys(out).length);
   });
 };
@@ -9661,7 +9675,7 @@ function App() {
       return next;
     });
   }, [setShiftsRaw]);
-  React.useEffect(() => { if (!tReady || !sReady) return; if ((team || []).some(e => e && e.hist26)) return; if (window.abrImport2026) window.abrImport2026(setTeam, setShifts); }, [tReady, sReady, (team || []).length]);
+  React.useEffect(() => { if (!tReady || !sReady) return; if ((team || []).some(e => e && e.hist26 && e.hv === 2)) return; if (window.abrImport2026) window.abrImport2026(setTeam, setShifts); }, [tReady, sReady, (team || []).length]);
   const undoShift = useCallback(() => {
     if (shiftsHistory.current.length === 0) return;
     const prev = JSON.parse(shiftsHistory.current[shiftsHistory.current.length - 1]);
@@ -9892,7 +9906,6 @@ function App() {
     {id:"plan27",icon:"🗓️",label:"Années 2027+"},
     {id:"mois_admin",    icon:"🗓", label:"Vue mensuelle"},
     {id:"cp",            icon:"🌴",label:"Congés payés"},
-    {id:"validation",    icon:"✅",label:"Validation paie"},
     {id:"notes",         icon:"📌",label:"Notes / Alertes"},
     {id:"planning",      icon:"📋",label:"Prévisionnel"},
     {id:"recap",         icon:"📤",label:"Expert-Comptable"},
