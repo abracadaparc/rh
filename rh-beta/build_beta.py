@@ -123,7 +123,7 @@ html = must_replace(html, "{team.filter(e=>e.actif).map(e=>(\n              <but
 
 # 5. Nouvel onglet Planning 2027+ (premier onglet, ouvert par défaut)
 html = must_replace(html, 'const [dayLevels, setDayLevels, dReady] = useStorage("abr26_levels_v1", {});',
-                    'const [dayLevels, setDayLevels, dReady] = useStorage("abr26_levels_v1", {});\n  const [plan27, setPlan27] = useStorage("abr27_plan_v1", {});\n  const [freq27, setFreq27] = useStorage("abr27_freq_v1", {});\n  const [draft27, setDraft27] = useStorage("abr27_draft_v2", {});\n  React.useEffect(() => { if (!tReady || !sReady) return; if ((team || []).some(e => e && e.hist26)) return; if (window.abrImport2026) window.abrImport2026(setTeam, setShifts); }, [tReady, sReady]);', 1)
+                    'const [dayLevels, setDayLevels, dReady] = useStorage("abr26_levels_v1", {});\n  const [plan27, setPlan27] = useStorage("abr27_plan_v1", {});\n  const [freq27, setFreq27] = useStorage("abr27_freq_v1", {});\n  const [draft27, setDraft27] = useStorage("abr27_draft_v2", {});', 1)
 # planning équipe (existant) : démarre sur Sally avec ses horaires de test, saison 2027
 SEED = json.load(open(os.path.join(HERE,"src","seed_sally.json"),encoding="utf-8"))["days"]
 SHIFTS = {}
