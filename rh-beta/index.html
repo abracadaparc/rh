@@ -9079,6 +9079,29 @@ function AnneesTab(props) {
   var _fm = React.useState(""), freqMsg = _fm[0], setFreqMsg = _fm[1];
   var _mv = React.useState(""), moveTo = _mv[0], setMoveTo = _mv[1];
   var readOnly = isHistory(year);
+  var _h = React.useState({ shifts: {}, team: [], status: "chargement…" }), hist = _h[0], setHist = _h[1];
+  React.useEffect(function () {
+    // Lecture SEULE (GET) de l'historique 2026 ; les prénoms sont remplacés avant tout affichage, rien n'est recopié ni écrit.
+    var B = "https://abracadaparc-rh-5dd09-default-rtdb.europe-west1.firebasedatabase.app/abracadaparc/";
+    function get(k) { return fetch(B + k + ".json").then(function (r) { return r.json(); }).then(function (v) { return typeof v === "string" ? JSON.parse(v) : v; }); }
+    Promise.all([get("abr26_shifts_v4"), get("abr26_team_v2")]).then(function (res) {
+      var sh = res[0] || {}, tm = res[1] || {};
+      var list = (Array.isArray(tm) ? tm : Object.keys(tm).map(function (k) { return tm[k]; })).filter(function (e) { return e && e.id; })
+        .sort(function (a, b) { return String(a.debut).localeCompare(String(b.debut)); });
+      var map = {}, ht = [];
+      list.forEach(function (e, i) { var id = "h26_" + (i + 1); map[e.id] = id; ht.push({ id: id, prenom: "Salarié " + (i + 1), nom: "", color: e.color || "#9E9E9E", actif: false, debut: e.debut, fin: e.fin, hist: true }); });
+      var out = {};
+      Object.keys(sh).forEach(function (k) {
+        var ds = k.slice(-10), eid = k.slice(0, -11);
+        if (!map[eid] || !sh[k] || !sh[k].type) return;
+        var o = { type: sh[k].type, deb: sh[k].deb, fin: sh[k].fin, h: sh[k].h }; // pas de notes, pas d'infos personnelles
+        out[map[eid] + "_" + ds] = o;
+      });
+      setHist({ shifts: out, team: ht, status: "historique 2026 chargé (" + ht.length + " salariés, noms remplacés)" });
+    }).catch(function () { setHist({ shifts: {}, team: [], status: "historique 2026 indisponible" }); });
+  }, []);
+  var fullTeam = team.concat(hist.team);
+  var allShifts = React.useMemo(function () { return Object.assign({}, hist.shifts, shifts); }, [hist, shifts]);
 
   // Vacances scolaires officielles (zone C), mises à jour automatiquement quand l'État les publie
   React.useEffect(function () {
@@ -9107,14 +9130,14 @@ function AnneesTab(props) {
   function vacOf(ds) { for (var i = 0; i < vacList.length; i++) if (ds >= vacList[i].start && ds < vacList[i].end) return vacList[i].label; return ""; }
   var vacKnown = vacList.length > 0;
 
-  var empById = function (id) { return team.find(function (e) { return e.id === id; }); };
+  var empById = function (id) { return fullTeam.find(function (e) { return e.id === id; }); };
   var colorOf = function (id) { var e = empById(id); return e && e.color ? e.color : "#9E9E9E"; };
   var nameOf = function (id) { var e = empById(id); return e ? (e.prenom || e.nom) : "?"; };
   function shiftsOn(ds) {
     var out = [];
-    Object.keys(shifts).forEach(function (k) {
+    Object.keys(allShifts).forEach(function (k) {
       if (k.slice(-10) !== ds) return;
-      var sh = shifts[k]; if (!sh || sh.type !== "travail") return;
+      var sh = allShifts[k]; if (!sh || sh.type !== "travail") return;
       out.push({ key: k, e: k.slice(0, -11), deb: sh.deb, fin: sh.fin, h: Number(sh.h) || 0, note: sh.note || "" });
     });
     return out;
@@ -9153,7 +9176,7 @@ function AnneesTab(props) {
     lines.forEach(function (ln) {
       var p = ln.split(/[;\t]/); if (p.length < 2) p = ln.split(",");
       var d = annParseDate(p[0]); if (!d) return;
-      n[d] = { e: Math.round(annParseNum(p[1])), ca: p.length > 2 ? annParseNum(p[2]) : 0 }; c++;
+      n[d] = { e: Math.round(annParseNum(p[1])), ca: p.length > 2 ? annParseNum(p[2]) : 0, p: p.length > 3 ? Math.round(annParseNum(p[3])) : 0 }; c++;
     });
     setFreq(n); setFreqMsg(c + " jour(s) importés (date ; entrées ; CA)"); setFreqTxt("");
   }
@@ -9166,6 +9189,29 @@ function AnneesTab(props) {
       d = annShiftDate(d, 1);
     }
     setFreqMsg(c + " jour(s) placés pour " + nameOf(q.emp) + " (" + q.deb + "→" + q.fin + ").");
+  }
+
+  function refInfo(ds) {
+    var r = annShiftDate(ds, -364), f = freq[r], sh = shiftsOn(r);
+    var n = sh.length ? sh.length : (f && f.p ? f.p : 0);
+    var hrs = sh.reduce(function (a, x) { return a + x.h; }, 0);
+    return { date: r, entrees: f ? f.e : 0, ca: f ? f.ca : 0, n: n, hrs: hrs, shifts: sh, hasPlan: sh.length > 0 };
+  }
+  function advice(ds) {
+    var ri = refInfo(ds), coef = (yd.coef || 0) / 100, cur = shiftsOn(ds).length + (yd.days[ds] || []).length;
+    var msg = [];
+    if (ri.n) msg.push("L'an dernier (" + annLabel(ri.date) + ") : " + ri.n + " personne(s)" + (ri.hrs ? " pour " + ri.hrs + " h" : "") + (ri.entrees ? ", " + ri.entrees + " entrées" : "") + (ri.ca ? ", " + Math.round(ri.ca) + " € de CA" : "") + ".");
+    else msg.push("Pas de référence l'an dernier pour ce jour (planning ou fréquentation absents).");
+    var target = ri.n;
+    if (ri.n && ri.entrees && coef) target = Math.max(1, Math.round(ri.n * (1 + coef)));
+    var rule = "";
+    if (ri.n) {
+      if (cur === 0) rule = "Rien n'est encore placé : vise " + target + " personne(s).";
+      else if (cur < target) rule = "Tu as " + cur + " personne(s) placée(s) : il en manque " + (target - cur) + " par rapport à l'an dernier" + (coef ? " (avec " + Math.round(coef * 100) + " % de hausse)" : "") + ".";
+      else if (cur > target) rule = "Tu as " + cur + " personne(s) placée(s) pour " + target + " l'an dernier : tu peux peut-être en retirer " + (cur - target) + " si la fréquentation reste la même.";
+      else rule = "Même effectif que l'an dernier (" + cur + "). Si tu attends plus de monde, pense à ajouter une personne.";
+    }
+    return { text: msg.join(" "), rule: rule };
   }
 
   var first = new Date(year, month - 1, 1, 12), nDays = new Date(year, month, 0).getDate();
@@ -9190,7 +9236,7 @@ function AnneesTab(props) {
             style={{ ...b, fontSize: 14, padding: "8px 18px", background: on ? (h ? "#757575" : "#2E7D32") : (h ? "#EEEEEE" : "#E8F5E9"), color: on ? "#fff" : (h ? "#9E9E9E" : "#1B5E20") }}>
             {y}{h ? " (historique)" : ""}</button>;
         })}
-        <span style={{ fontSize: 11, color: "#757575" }}>Les onglets avancent tout seuls chaque année. Vacances scolaires : {vacStatus}{vacKnown ? "" : " — pas encore publiées pour " + year}</span>
+        <span style={{ fontSize: 11, color: "#757575" }}>Les onglets avancent tout seuls chaque année. Vacances scolaires : {vacStatus} · {hist.status}{vacKnown ? "" : " — pas encore publiées pour " + year}</span>
       </div>
 
       {readOnly && <div style={{ ...card, background: "#F5F5F5", color: "#616161", fontSize: 12 }}>Année passée : consultation seulement. Elle sert de référence pour préparer les années suivantes.</div>}
@@ -9228,7 +9274,7 @@ function AnneesTab(props) {
           {ANN_JOURS.map(function (w) { return <div key={w} style={{ textAlign: "center", fontSize: 10, fontWeight: 700, color: "#9E9E9E" }}>{w}</div>; })}
           {cells.map(function (ds, i) {
             if (!ds) return <div key={"b" + i}></div>;
-            var items = shiftsOn(ds), dr = yd.days[ds] || [], v = vacOf(ds), ref = freq[annShiftDate(ds, -364)];
+            var items = shiftsOn(ds), dr = yd.days[ds] || [], v = vacOf(ds), ref = refInfo(ds);
             var tot = items.reduce(function (a, x) { return a + x.h; }, 0);
             return (
               <div key={ds} onClick={function () { setSel(ds); setMoveTo(""); }}
@@ -9236,7 +9282,7 @@ function AnneesTab(props) {
                 <div style={{ fontSize: 10, fontWeight: 700, color: "#616161" }}>{Number(ds.slice(8))}{v ? " 🏖" : ""}{tot ? " · " + tot + "h" : ""}</div>
                 {items.map(function (x) { return <div key={x.key} style={{ background: colorOf(x.e), color: "#fff", borderRadius: 4, fontSize: 9, padding: "1px 3px", marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{nameOf(x.e)} {x.deb}</div>; })}
                 {dr.length > 0 && <div style={{ border: "1px dashed #9E9E9E", borderRadius: 4, fontSize: 9, color: "#757575", padding: "1px 3px", marginTop: 2 }}>brouillon {dr.length}</div>}
-                {ref && ref.e > 0 && <div style={{ fontSize: 9, color: "#E65100", marginTop: 2 }}>N-1 : {ref.e} entrées</div>}
+                {ref && ref.n > 0 && year !== 2026 && <div style={{ fontSize: 9, color: "#E65100", marginTop: 2 }}>N-1 : {ref.n} pers.{ref.entrees ? " · " + ref.entrees + " ent." : ""}</div>}
               </div>
             );
           })}
@@ -9246,12 +9292,11 @@ function AnneesTab(props) {
       {sel && (
         <div style={card}>
           <div style={{ fontSize: 14, fontWeight: 800, color: "#2E7D32", textTransform: "capitalize" }}>{annLabel(sel)} {vacOf(sel) && <span style={{ fontSize: 11, color: "#E65100", textTransform: "none" }}>· {vacOf(sel)}</span>}</div>
-          <div style={{ fontSize: 12, color: "#E65100", margin: "6px 0" }}>
-            {freq[selRef]
-              ? "📊 Même jour l'an dernier (" + annLabel(selRef) + ") : " + freq[selRef].e + " entrées" + (freq[selRef].ca ? ", " + Math.round(freq[selRef].ca) + " € de CA" : "") + " avec " + shiftsOn(selRef).length + " personne(s) placée(s)." +
-                (function () { var n1 = shiftsOn(selRef).length; if (!n1 || !freq[selRef].e) return ""; var need = Math.ceil(freq[selRef].e * (1 + (yd.coef || 0) / 100) / (freq[selRef].e / n1)); return " Repère : " + need + " personne(s) pour " + Math.round(freq[selRef].e * (1 + (yd.coef || 0) / 100)) + " entrées attendues."; })()
-              : "📊 Pas de fréquentation importée pour le " + annLabel(selRef) + "."}
-          </div>
+          {(function () { var ad = advice(sel); return (
+            <div style={{ fontSize: 12, margin: "6px 0", padding: 8, borderRadius: 8, background: "#FFF3E0", color: "#BF360C" }}>
+              <div>📊 {ad.text}</div>
+              {ad.rule && <div style={{ fontWeight: 700, marginTop: 4 }}>💡 {ad.rule}</div>}
+            </div>); })()}
           {selShifts.map(function (x) {
             return (
               <div key={x.key} style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 4, flexWrap: "wrap" }}>
@@ -9295,7 +9340,7 @@ function AnneesTab(props) {
 
       <div style={card}>
         <div style={{ fontSize: 13, fontWeight: 800, color: "#E65100", marginBottom: 6 }}>📊 Fréquentation (export de Popina)</div>
-        <div style={{ fontSize: 12, color: "#616161", marginBottom: 6 }}>Colle ici une ligne par jour : date ; nombre d'entrées ; chiffre d'affaires (ex. 01/05/2026 ; 143 ; 2310,50). Chaque jour affichera ensuite « N-1 » avec les entrées de l'an dernier.</div>
+        <div style={{ fontSize: 12, color: "#616161", marginBottom: 6 }}>Colle ici une ligne par jour : date ; entrées ; chiffre d'affaires ; (facultatif) nombre de personnes en poste, utile pour 2025 (ex. 01/05/2025 ; 120 ; 1900 ; 3). Chaque jour affichera ensuite « N-1 » avec les entrées de l'an dernier.</div>
         <textarea value={freqTxt} onChange={function (e) { setFreqTxt(e.target.value); }} rows={3} style={{ width: "100%", boxSizing: "border-box", ...inp }} placeholder={"01/05/2026 ; 143 ; 2310,50\n02/05/2026 ; 98 ; 1500"} />
         <button onClick={importFreq} disabled={!freqTxt.trim()} style={{ ...b, background: "#FFB300", color: "#fff", marginTop: 4 }}>Importer</button>
         <span style={{ fontSize: 11, color: "#757575", marginLeft: 8 }}>{Object.keys(freq).length} jour(s) en mémoire</span>
