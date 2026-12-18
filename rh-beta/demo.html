@@ -769,7 +769,7 @@ function AlertSection(props) {
   var oMin = p27Min(P27_OPEN), cMin = p27Min(P27_CLOSE);
   Object.keys(byEmp).forEach(function (eid) {
     var days = byEmp[eid], emp = team.find(function (x) { return x.id === eid; });
-    var weeks = {};
+    var weeks = {}, weekDays = {};
     Object.keys(days).sort().forEach(function (ds) {
       var sh = days[ds], a = p27Min(sh.deb), b = p27Min(sh.fin), h = Number(sh.h) || 0;
       if (a !== null && a < oMin) out.push({ ds: ds, lvl: 2, txt: nameOf(eid) + " commence à " + sh.deb + " (avant " + P27_OPEN + ")." });
@@ -782,9 +782,25 @@ function AlertSection(props) {
       }
       var dow = (new Date(ds + "T12:00").getDay() + 6) % 7, mon = annShiftDate(ds, -dow);
       weeks[mon] = (weeks[mon] || 0) + h;
+      (weekDays[mon] = weekDays[mon] || {})[ds] = 1;
+      if (emp && p27IsMinor(emp, ds)) {
+        if (h > 8) out.push({ ds: ds, lvl: 2, txt: nameOf(eid) + " (moins de 18 ans) : " + h + " h dans la journée (maximum 8 h)." });
+        if (days[nx] && b !== null && p27Min(days[nx].deb) !== null && (24 * 60 - b + p27Min(days[nx].deb)) / 60 < 12) out.push({ ds: nx, lvl: 2, txt: nameOf(eid) + " (moins de 18 ans) : moins de 12 h de repos avant ce jour (minimum 12 h)." });
+      }
+    });
+    // jours consécutifs : au moins 1 jour de repos par semaine, jamais plus de 6 jours de suite
+    var all = Object.keys(days).sort(), streak = 0, prev = null;
+    all.forEach(function (ds) {
+      streak = prev && annShiftDate(prev, 1) === ds ? streak + 1 : 1; prev = ds;
+      if (streak === 7) out.push({ ds: ds, lvl: 2, txt: nameOf(eid) + " : 7 jours travaillés d'affilée (repos hebdomadaire obligatoire : au moins 1 jour libre par semaine, et 35 h de repos d'affilée)." });
+    });
+    Object.keys(weekDays).forEach(function (mon) {
+      var e2 = emp; if (e2 && Object.keys(weekDays[mon]).some(function (d) { return p27IsMinor(e2, d); }) && Object.keys(weekDays[mon]).length > 5) out.push({ ds: mon, lvl: 2, txt: nameOf(eid) + " (moins de 18 ans) : plus de 5 jours travaillés la semaine du " + annLabel(mon) + " (2 jours de repos consécutifs requis)." });
     });
     Object.keys(weeks).sort().forEach(function (mon) {
       var tot = weeks[mon];
+      var minorWeek = emp && Object.keys(weekDays[mon] || {}).some(function (d) { return p27IsMinor(emp, d); });
+      if (minorWeek && tot > 35) out.push({ ds: mon, lvl: 2, txt: nameOf(eid) + " (moins de 18 ans) : " + tot + " h la semaine du " + annLabel(mon) + " (maximum 35 h)." });
       if (tot > 48) out.push({ ds: mon, lvl: 2, txt: nameOf(eid) + " : " + tot + " h la semaine du " + annLabel(mon) + " (maximum 48 h)." });
       var ct = emp ? p27Contract(emp, mon) : null, sun = annShiftDate(mon, 6);
       if (ct && Number(ct.hs) > 0 && (!ct.debut || ct.debut <= mon) && (!ct.fin || ct.fin >= sun) && mon >= (today || "")) {
@@ -1198,7 +1214,7 @@ function p27Modul(emp, shifts, today, punches) {
       var overlap = Math.round((new Date(z + "T12:00") - new Date(a + "T12:00")) / 86400000) + 1;
       var lisse = Number(av.hs) * 52 / 12 * (overlap / dim), done = 0, plan = 0;
       for (var i = 0; i < overlap; i++) {
-        var ds = annShiftDate(a, i), sh = shifts[emp.id + "_" + ds], rh = ds <= today ? p27RealH(emp.id, ds, punches, !!emp.mineur) : null;
+        var ds = annShiftDate(a, i), sh = shifts[emp.id + "_" + ds], rh = ds <= today ? p27RealH(emp.id, ds, punches, p27IsMinor(emp, ds)) : null;
         if (rh != null) { done += rh; continue; }
         if (sh && sh.type === "travail") { var h = Number(sh.h) || (sh.deb && sh.fin ? p27Hours(sh.deb, sh.fin) : 0); if (ds <= today) done += h; else plan += h; }
       }
@@ -1236,7 +1252,7 @@ function ModulationPanel(props) {
       Object.keys(keys).sort().forEach(function (k) {
         var ds = k.slice(-10), sh = shifts[k];
         if (ds.slice(0, 7) !== month) return;
-        var pl = punches[k], pr = pl ? p27PunchDay(pl, { minor: !!e.mineur }) : null;
+        var pl = punches[k], pr = pl ? p27PunchDay(pl, { minor: p27IsMinor(e, ds) }) : null;
         if (pr && pr.complete) { var hp = Math.round(pr.workedMin / 6) / 10; tot += hp; lines.push([p27Cell(e.prenom || e.nom), ds, p27TimeOf(pr.in), p27TimeOf(pr.out), String(hp).replace(".", ","), "pointage"].join(";")); return; }
         if (!sh || sh.type !== "travail") return;
         var h = Number(sh.h) || (sh.deb && sh.fin ? p27Hours(sh.deb, sh.fin) : 0); tot += h;
@@ -1312,11 +1328,18 @@ function AssistanteRH(props) {
   cur.forEach(function (e) {
     for (var di = 1; di <= 7; di++) {
       var pds = annShiftDate(today, -di), pl = punchesA[e.id + "_" + pds]; if (!pl) continue;
-      var pr = p27PunchDay(pl, { minor: !!e.mineur });
+      var pr = p27PunchDay(pl, { minor: p27IsMinor(e, pds) });
       if (!p27Norm(pl).length) add(2, "Pointage", (e.prenom || e.nom) + " le " + pds + " : données de pointage illisibles. À vérifier ou ressaisir dans l'onglet Pointage.");
       else if (!pr.complete) add(2, "Pointage", (e.prenom || e.nom) + " le " + pds + " : pointage incomplet (" + pr.anomalies.join(" ") + ") À corriger dans l'onglet Pointage avant la paie.");
       else if (pr.anomalies.length) add(1, "Pointage", (e.prenom || e.nom) + " le " + pds + " : " + pr.anomalies.join(" "));
     }
+  });
+  var lastMonA = annShiftDate(p27Mon(today), -7), validsA = useStorage(P27_VAL_KEY, {})[0] || {}, dowA = new Date(today + "T12:00").getDay();
+  cur.forEach(function (e) {
+    var rc = p27Recap(e, lastMonA, punchesA); if (!rc.days.length || rc.incomplete) return;
+    var v = validsA[p27ValidKey(e.id, lastMonA)];
+    if (v && v.sig === rc.sig && !v.ok) add(2, "Pointage", (e.prenom || e.nom) + " a contesté ses heures de la semaine du " + lastMonA + " : « " + (v.note || "") + " ». À régler avant la paie.");
+    else if (!(v && v.sig === rc.sig) && dowA !== 1) add(1, "Pointage", (e.prenom || e.nom) + " n'a pas encore validé ses heures de la semaine du " + lastMonA + " (" + p27HM(rc.totalMin) + ").");
   });
   var open = seasonYear + "-03-31", dleft = Math.round((new Date(open + "T12:00") - new Date(today + "T12:00")) / 86400000);
   var hdr = dleft > 0 ? "Ouverture dans " + dleft + " jours (" + annLabel(open) + ")." : "Saison en cours.";
@@ -1353,6 +1376,12 @@ function p27DateOf(ts) { return fmtLocal(new Date(ts)); }
 function p27TimeOf(ts) { var d = new Date(ts); return p27Pad(d.getHours()) + ":" + p27Pad(d.getMinutes()); }
 
 // Nettoie une liste de pointages venant de Firebase (tableau, objet indexé ou donnée corrompue)
+// Moins de 18 ans à la date ds (date de naissance ddn, sinon case mineur)
+function p27IsMinor(emp, ds) {
+  if (!emp) return false;
+  if (emp.ddn && /^\d{4}-\d{2}-\d{2}$/.test(emp.ddn) && ds) { var b = emp.ddn.split("-"), d = ds.split("-"), age = Number(d[0]) - Number(b[0]); if (Number(d[1]) < Number(b[1]) || (Number(d[1]) === Number(b[1]) && Number(d[2]) < Number(b[2]))) age--; return age < 18; }
+  return !!emp.mineur;
+}
 function p27Norm(list) {
   var arr = Array.isArray(list) ? list : (list && typeof list === "object" ? Object.keys(list).map(function (k) { return list[k]; }) : []);
   return arr.filter(function (p) { return p && typeof p === "object" && (p.t === "in" || p.t === "ps" || p.t === "pe" || p.t === "out") && typeof p.ts === "number" && isFinite(p.ts); });
@@ -1410,18 +1439,44 @@ function p27Sha(str) {
 }
 function p27RandCode(n) { var a = new Uint32Array(n), s = ""; (window.crypto || {}).getRandomValues ? window.crypto.getRandomValues(a) : a.forEach(function (_, i) { a[i] = Math.floor(Math.random() * 1e9); }); for (var i = 0; i < n; i++) s += a[i] % 10; return s; }
 
-// Écriture atomique d'un pointage (transaction Firebase si dispo, sinon local)
-function p27WritePunch(emp, punch, localSet) {
-  var k = emp + "_" + p27DateOf(punch.ts);
-  function upd(list) { list = p27Norm(list); list.push(punch); return list; }
-  localSet(function (prev) { var n = Object.assign({}, prev || {}); n[k] = upd(n[k]); try { localStorage.setItem(P27_PUNCH_KEY, JSON.stringify(n)); } catch (e) {} return n; });
+// File d'attente persistante : un pointage n'est retiré de la file que quand Firebase l'a confirmé
+var P27_QUEUE_KEY = "abr27_punch_queue";
+function p27QueueGet() { try { var q = JSON.parse(localStorage.getItem(P27_QUEUE_KEY) || "[]"); return Array.isArray(q) ? q.filter(function (x) { return x && x.emp && x.punch && typeof x.punch.ts === "number"; }) : []; } catch (e) { return []; } }
+function p27QueueSet(q) { try { localStorage.setItem(P27_QUEUE_KEY, JSON.stringify(q)); } catch (e) {} }
+function p27AddPunch(list, punch) {
+  list = p27Norm(list);
+  if (list.some(function (p) { return p.t === punch.t && p.ts === punch.ts; })) return list;
+  list.push(punch); return list;
+}
+function p27SendFb(item, done) {
   try {
     var db = typeof getFbDb === "function" ? getFbDb() : null;
-    if (db) {
-      var root = (window.ABR_ROOT || "abracadaparc/");
-      db.ref(root + P27_PUNCH_KEY + "/" + k).transaction(function (cur) { return upd(cur); });
-    }
+    if (!db) { return; }
+    var k = item.emp + "_" + p27DateOf(item.punch.ts), root = (window.ABR_ROOT || "abracadaparc/");
+    db.ref(root + P27_PUNCH_KEY + "/" + k).transaction(function (cur) { return p27AddPunch(cur, item.punch); }, function (err, committed) { if (!err && committed && done) done(item); });
   } catch (e) { console.error("pointage fb", e); }
+}
+function p27Flush() {
+  p27QueueGet().forEach(function (it) {
+    p27SendFb(it, function (ok) { p27QueueSet(p27QueueGet().filter(function (x) { return !(x.emp === ok.emp && x.punch.ts === ok.punch.ts && x.punch.t === ok.punch.t); })); });
+  });
+}
+// Heure du serveur Firebase (corrige une tablette mal réglée)
+function p27ServerOffset() { return Number(window.__abrOffset || 0); }
+function p27InitOffset() {
+  try {
+    var db = typeof getFbDb === "function" ? getFbDb() : null;
+    if (db && !window.__abrOffsetInit) { window.__abrOffsetInit = true; db.ref(".info/serverTimeOffset").on("value", function (sn) { var v = Number(sn.val()); if (isFinite(v)) window.__abrOffset = v; }); }
+  } catch (e) {}
+}
+function p27Now() { return Date.now() + p27ServerOffset(); }
+
+// Écriture d'un pointage : local tout de suite, file persistante, puis Firebase (transaction)
+function p27WritePunch(emp, punch, localSet) {
+  var k = emp + "_" + p27DateOf(punch.ts);
+  localSet(function (prev) { var n = Object.assign({}, prev || {}); n[k] = p27AddPunch(n[k], punch); try { localStorage.setItem(P27_PUNCH_KEY, JSON.stringify(n)); } catch (e) {} return n; });
+  var q = p27QueueGet(); q.push({ emp: emp, punch: punch }); p27QueueSet(q);
+  p27Flush();
 }
 
 function p27DeletePunch(emp, ds, ts, localSet) {
@@ -1434,10 +1489,34 @@ function p27DeletePunch(emp, ds, ts, localSet) {
   } catch (e) { console.error("pointage fb", e); }
 }
 
+var P27_VAL_KEY = "abr27_pointage_valid_v1";
+// Récapitulatif d'une semaine (lundi -> dimanche) pour un salarié
+function p27Recap(emp, monday, punches) {
+  var days = [], tot = 0, sig = [], incomplete = false;
+  for (var i = 0; i < 7; i++) {
+    var ds = annShiftDate(monday, i), l = (punches || {})[emp.id + "_" + ds];
+    if (!l || !p27Norm(l).length) continue;
+    var r = p27PunchDay(l, { minor: p27IsMinor(emp, ds) });
+    if (!r.complete) incomplete = true;
+    days.push({ ds: ds, r: r }); tot += r.workedMin; sig.push(ds + ":" + r.workedMin + ":" + r.in + ":" + r.out);
+  }
+  return { days: days, totalMin: tot, sig: sig.join("|"), incomplete: incomplete };
+}
+function p27ValidKey(empId, monday) { return empId + "_" + monday; }
+function p27WriteValid(key, rec, localSet) {
+  localSet(function (prev) { var n = Object.assign({}, prev || {}); n[key] = rec; try { localStorage.setItem(P27_VAL_KEY, JSON.stringify(n)); } catch (e) {} return n; });
+  try {
+    var db = typeof getFbDb === "function" ? getFbDb() : null;
+    if (db) db.ref((window.ABR_ROOT || "abracadaparc/") + P27_VAL_KEY + "/" + key).set(rec);
+  } catch (e) { console.error("validation fb", e); }
+}
+function p27HM(min) { var h = Math.floor(min / 60), m = Math.round(min % 60); return h + " h " + p27Pad(m); }
+
 function Pointage27Kiosk(props) {
-  var team = props.team, punches = props.punches, setPunches = props.setPunches, codes = props.codes;
+  var team = props.team, punches = props.punches, setPunches = props.setPunches, codes = props.codes, valids = props.valids || {}, setValids = props.setValids || function () {};
   var st = React.useState({ badge: "", pin: "", msg: "", who: null, fails: 0, lockUntil: (function () { try { return Number(localStorage.getItem("abr27_lock") || 0); } catch (e) { return 0; } })(), now: Date.now() }), s = st[0], setS = st[1];
-  React.useEffect(function () { var i = setInterval(function () { setS(function (x) { return Object.assign({}, x, { now: Date.now() }); }); }, 1000); return function () { clearInterval(i); }; }, []);
+  React.useEffect(function () { p27InitOffset(); p27Flush(); var f = setInterval(p27Flush, 30000); var on = function () { p27Flush(); }; window.addEventListener && window.addEventListener("online", on); return function () { clearInterval(f); window.removeEventListener && window.removeEventListener("online", on); }; }, []);
+  React.useEffect(function () { var i = setInterval(function () { setS(function (x) { return Object.assign({}, x, { now: p27Now() }); }); }, 1000); return function () { clearInterval(i); }; }, []);
   React.useEffect(function () { if (!s.who && !s.msg) return; var t = setTimeout(function () { setS(function (x) { return Object.assign({}, x, { who: null, msg: "", badge: "", pin: "" }); }); }, 12000); return function () { clearTimeout(t); }; }, [s.who, s.msg]);
   function login() {
     if (s.now < s.lockUntil) { setS(Object.assign({}, s, { msg: "Trop d'essais. Réessaie dans " + Math.ceil((s.lockUntil - s.now) / 1000) + " s." })); return; }
@@ -1447,11 +1526,11 @@ function Pointage27Kiosk(props) {
       var m = rs.filter(function (r) { return r.b && r.p; })[0];
       if (m) found = team.filter(function (e) { return e.id === m.id && e.actif; })[0];
       if (!found) { var f = s.fails + 1; setS(Object.assign({}, s, { msg: bad, fails: f, lockUntil: f >= 5 ? Date.now() + 300000 : 0, pin: "" })); if (f >= 5) { try { localStorage.setItem("abr27_lock", String(Date.now() + 300000)); } catch (e) {} } return; }
-      setS(Object.assign({}, s, { who: found, msg: "", fails: 0, pin: "", badge: "" }));
+      setS(Object.assign({}, s, { who: found, skipRecap: false, msg: "", fails: 0, pin: "", badge: "" }));
     }).catch(function () { setS(Object.assign({}, s, { msg: "Erreur technique : pointage impossible. Préviens Vanessa." })); });
   }
   function punch(t) {
-    var ts = Date.now(), emp = s.who;
+    var ts = p27Now(), emp = s.who;
     p27WritePunch(emp.id, { t: t, ts: ts, src: "tablette" }, setPunches);
     setS(Object.assign({}, s, { who: null, badge: "", pin: "", msg: "✅ " + (emp.prenom || emp.nom) + " : " + P27_PUNCH_LABEL[t] + " à " + p27TimeOf(ts) }));
   }
@@ -1460,6 +1539,22 @@ function Pointage27Kiosk(props) {
     var k = s.who.id + "_" + p27DateOf(s.now), list = p27Norm((punches || {})[k]).sort(function (a, b) { return a.ts - b.ts; }), nx = p27Next(list);
     var inP = list.filter(function (p) { return p.t === "in"; })[0], hadPs = list.some(function (p) { return p.t === "ps"; });
     var remind = inP && !hadPs && nx.indexOf("ps") >= 0 && (s.now - inP.ts) / 3600000 >= P27_REMIND_H;
+    var lastMon = annShiftDate(p27Mon(p27DateOf(s.now)), -7), rc = p27Recap(s.who, lastMon, punches), vk = p27ValidKey(s.who.id, lastMon), vrec = valids[vk];
+    var needVal = rc.days.length > 0 && !rc.incomplete && !(vrec && vrec.sig === rc.sig);
+    if (needVal && !s.skipRecap) {
+      return <div style={{ maxWidth: 520, margin: "0 auto" }}>
+        <div style={{ fontSize: 22, fontWeight: 800, textAlign: "center" }}>Bonjour {s.who.prenom || s.who.nom}</div>
+        <div style={{ fontSize: 14, margin: "8px 0", textAlign: "center" }}>Tes heures de la semaine du {annLabel(lastMon)} :</div>
+        <div style={{ background: "#fff", border: "1px solid #CFD8DC", borderRadius: 10, padding: 10, fontSize: 14 }}>
+          {rc.days.map(function (d) { return <div key={d.ds} style={{ padding: "2px 0" }}>{annLabel(d.ds)} : {p27TimeOf(d.r.in)} → {p27TimeOf(d.r.out)}, pause retirée {d.r.deductMin} min, <b>{p27HM(d.r.workedMin)}</b></div>; })}
+          <div style={{ marginTop: 6, fontWeight: 800 }}>Total : {p27HM(rc.totalMin)}</div>
+        </div>
+        <div style={{ fontSize: 12, color: "#616161", margin: "8px 0" }}>Si c'est exact, valide. Sinon, conteste : Vanessa corrigera avec toi avant la paie.</div>
+        <button onClick={function () { p27WriteValid(vk, { at: p27Now(), sig: rc.sig, ok: true }, setValids); setS(Object.assign({}, s, { who: null, msg: "✅ Merci " + (s.who.prenom || s.who.nom) + ", ta semaine est validée." })); }} style={{ width: "100%", fontSize: 20, padding: 14, marginBottom: 8, borderRadius: 12, border: "none", background: "#2E7D32", color: "#fff", fontWeight: 800 }}>Je valide mes heures</button>
+        <button onClick={function () { var note = window.prompt ? window.prompt("Qu'est-ce qui est faux ? (jour, heure)") : ""; if (!note) return; p27WriteValid(vk, { at: p27Now(), sig: rc.sig, ok: false, note: String(note).slice(0, 300) }, setValids); setS(Object.assign({}, s, { who: null, msg: "Contestation enregistrée. Vanessa va te répondre." })); }} style={{ width: "100%", fontSize: 18, padding: 12, marginBottom: 8, borderRadius: 12, border: "2px solid #E65100", background: "#fff", color: "#E65100", fontWeight: 800 }}>Je conteste</button>
+        <button onClick={function () { setS(Object.assign({}, s, { skipRecap: true })); }} style={{ fontSize: 13, border: "none", background: "none", color: "#607D8B" }}>Plus tard (pointer d'abord)</button>
+      </div>;
+    }
     return <div style={{ maxWidth: 480, margin: "0 auto", textAlign: "center" }}>
       <div style={{ fontSize: 26, fontWeight: 800 }}>Bonjour {s.who.prenom || s.who.nom}</div>
       <div style={{ fontSize: 14, color: "#616161", marginBottom: 12 }}>{p27TimeOf(s.now)}{list.length ? " — dernier pointage : " + P27_PUNCH_LABEL[list[list.length - 1].t] + " à " + p27TimeOf(list[list.length - 1].ts) : ""}</div>
@@ -1484,6 +1579,8 @@ function Pointage27Tab(props) {
   var pst = useStorage(P27_PUNCH_KEY, {}), punches = pst[0], setPunches = pst[1];
   var cst = useStorage(P27_CODES_KEY, {}), codes = cst[0], setCodes = cst[1];
   var dst = useStorage(P27_DEV_KEY, {}), devs = dst[0], setDevs = dst[1];
+  var vst = useStorage(P27_VAL_KEY, {}), valids = vst[0] || {}, setValids = vst[1];
+  React.useEffect(function () { p27InitOffset(); p27Flush(); }, []);
   var ms = React.useState({ mode: "gestion", ym: fmtLocal(new Date()).slice(0, 7), shown: {}, tabletOk: false, msg: "" }), m = ms[0], setM = ms[1];
   var cur = team.filter(function (e) { return e && e.actif && !e.hist26; });
   React.useEffect(function () {
@@ -1525,11 +1622,11 @@ function Pointage27Tab(props) {
     for (var d = 1; d <= days; d++) {
       var ds = ym + "-" + p27Pad(d), list = (punches || {})[e.id + "_" + ds];
       if (!list) continue;
-      var r = p27PunchDay(list, { minor: !!e.mineur }); tot += r.workedMin;
+      var r = p27PunchDay(list, { minor: p27IsMinor(e, ds) }); tot += r.workedMin;
       rows.push({ e: e, ds: ds, r: r, list: list });
     }
   });
-  if (m.mode === "tablette" && m.tabletOk) return <div style={{ padding: 16 }}><Pointage27Kiosk team={cur} punches={punches} setPunches={setPunches} codes={codes} /><div style={{ textAlign: "center", marginTop: 20 }}><button onClick={function () { setM(Object.assign({}, m, { mode: "gestion" })); }} style={{ fontSize: 11, color: "#90A4AE", border: "none", background: "none" }}>Quitter le mode tablette</button></div></div>;
+  if (m.mode === "tablette" && m.tabletOk) return <div style={{ padding: 16 }}><Pointage27Kiosk team={cur} punches={punches} setPunches={setPunches} codes={codes} valids={valids} setValids={setValids} /><div style={{ textAlign: "center", marginTop: 20 }}><button onClick={function () { setM(Object.assign({}, m, { mode: "gestion" })); }} style={{ fontSize: 11, color: "#90A4AE", border: "none", background: "none" }}>Quitter le mode tablette</button></div></div>;
   var card = { background: "#fff", border: "1px solid #CFD8DC", borderRadius: 14, padding: 16, marginBottom: 14 };
   return <div>
     <div style={card}>
@@ -1540,6 +1637,16 @@ function Pointage27Tab(props) {
       {m.tabletOk && <button onClick={function () { setM(Object.assign({}, m, { mode: "tablette" })); }} style={{ marginRight: 8, padding: "6px 10px" }}>Ouvrir le mode tablette</button>}
       {m.tabletOk && <button onClick={unregister} style={{ padding: "6px 10px" }}>Désenregistrer</button>}
       {m.msg && <div style={{ fontSize: 12, color: "#2E7D32", marginTop: 6 }}>{m.msg}</div>}
+    </div>
+    <div style={card}>
+      <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 6 }}>Validation des heures de la semaine passée</div>
+      {cur.map(function (e) {
+        var lm = annShiftDate(p27Mon(fmtLocal(new Date())), -7), rc = p27Recap(e, lm, punches), v = valids[p27ValidKey(e.id, lm)];
+        if (!rc.days.length) return null;
+        var st = rc.incomplete ? "⚠ pointage incomplet à corriger" : !v || v.sig !== rc.sig ? "⏳ en attente de validation du salarié" : v.ok ? "✅ validé" : "🔴 contesté : " + (v.note || "");
+        return <div key={e.id} style={{ fontSize: 12, padding: "3px 0" }}>{e.prenom || e.nom} · {p27HM(rc.totalMin)} · {st}</div>;
+      })}
+      <div style={{ fontSize: 11, color: "#78909C", marginTop: 4 }}>Pointages en attente d'envoi (hors ligne) : {p27QueueGet().length} · Décalage horloge tablette / serveur : {Math.round(p27ServerOffset() / 1000)} s (l'heure du serveur est utilisée)</div>
     </div>
     <div style={card}>
       <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 6 }}>Codes personnels et badges</div>
