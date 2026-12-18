@@ -1181,6 +1181,93 @@ function p27CP(emp, shifts, today) {
   return { acquis: acquis, pris: total, restants: Math.round((acquis - total) * 10) / 10 };
 }
 
+// ═══ Modulation : compteur d'heures sur toute la durée du contrat ═══
+function p27DaysIn(ym) { var y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7)); return new Date(y, m, 0).getDate(); }
+function p27Modul(emp, shifts, today) {
+  var res = [];
+  (emp.avenants || []).forEach(function (av) {
+    if (!av || !av.modulable || !(Number(av.hs) > 0) || !av.debut || !av.fin) return;
+    var months = [], cur = av.debut.slice(0, 7), last = av.fin.slice(0, 7), totL = 0, totD = 0, totP = 0, guard = 0;
+    while (cur <= last && guard++ < 30) {
+      var dim = p27DaysIn(cur), first = cur + "-01", lastD = cur + "-" + (dim < 10 ? "0" + dim : dim);
+      var a = av.debut > first ? av.debut : first, z = av.fin < lastD ? av.fin : lastD;
+      var overlap = Math.round((new Date(z + "T12:00") - new Date(a + "T12:00")) / 86400000) + 1;
+      var lisse = Number(av.hs) * 52 / 12 * (overlap / dim), done = 0, plan = 0;
+      for (var i = 0; i < overlap; i++) {
+        var ds = annShiftDate(a, i), sh = shifts[emp.id + "_" + ds];
+        if (sh && sh.type === "travail") { var h = Number(sh.h) || (sh.deb && sh.fin ? p27Hours(sh.deb, sh.fin) : 0); if (ds <= today) done += h; else plan += h; }
+      }
+      months.push({ ym: cur, lisse: Math.round(lisse * 10) / 10, done: Math.round(done * 10) / 10, plan: Math.round(plan * 10) / 10 });
+      totL += lisse; totD += done; totP += plan;
+      var yy = Number(cur.slice(0, 4)), mm = Number(cur.slice(5, 7)) + 1; if (mm > 12) { mm = 1; yy++; }
+      cur = yy + "-" + (mm < 10 ? "0" + mm : mm);
+    }
+    res.push({ av: av, months: months, totL: Math.round(totL * 10) / 10, totD: Math.round(totD * 10) / 10, totP: Math.round(totP * 10) / 10, ecart: Math.round((totD + totP - totL) * 10) / 10 });
+  });
+  return res;
+}
+
+function p27CsvDownload(name, text) {
+  var blob = new Blob(["\ufeff" + text], { type: "text/csv;charset=utf-8" });
+  var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(function () { document.body.removeChild(a); }, 500);
+}
+
+function ModulationPanel(props) {
+  var team = props.team || [], shifts = props.shifts || {}, today = props.today;
+  var pm = new Date(today + "T12:00"); pm.setDate(1); pm.setMonth(pm.getMonth() - 1);
+  var defMonth = fmtLocal(pm).slice(0, 7);
+  var st = React.useState(defMonth), month = st[0], setMonth = st[1];
+  var list = [];
+  team.forEach(function (e) { p27Modul(e, shifts, today).forEach(function (m) { list.push({ e: e, m: m }); }); });
+  function exportMonth() {
+    var lines = ["Salarié;Date;Début;Fin;Heures travaillées"], sums = [];
+    team.forEach(function (e) {
+      var tot = 0;
+      Object.keys(shifts).forEach(function (k) {
+        if (k.slice(0, -11) !== e.id) return;
+        var ds = k.slice(-10), sh = shifts[k];
+        if (ds.slice(0, 7) !== month || !sh || sh.type !== "travail") return;
+        var h = Number(sh.h) || (sh.deb && sh.fin ? p27Hours(sh.deb, sh.fin) : 0); tot += h;
+        lines.push([e.prenom || e.nom, ds, sh.deb || "", sh.fin || "", String(h).replace(".", ",")].join(";"));
+      });
+      var lis = 0; p27Modul(e, shifts, today).forEach(function (m) { m.months.forEach(function (x) { if (x.ym === month) lis += x.lisse; }); });
+      if (tot > 0 || lis > 0) sums.push([e.prenom || e.nom, "TOTAL " + month, "", "", String(Math.round(tot * 10) / 10).replace(".", ",") + " (lissé payé : " + String(Math.round(lis * 10) / 10).replace(".", ",") + ")"].join(";"));
+    });
+    p27CsvDownload("heures_travaillees_" + month + ".csv", lines.concat([""]).concat(sums).join("\n"));
+  }
+  return (
+    <div style={{ background: "#fff", border: "1px solid #E0E0E0", borderRadius: 10, padding: 14, marginBottom: 14 }}>
+      <div style={{ fontSize: 15, fontWeight: 800, color: "#37474F" }}>⏱️ Compteur de modulation (heures sur toute la durée du contrat)</div>
+      <div style={{ fontSize: 12, color: "#616161", margin: "4px 0 8px" }}>Pour chaque CDD saisonnier modulable : heures lissées payées chaque mois, heures réellement travaillées (réalisées + prévues au planning), écart cumulé. À la fin du contrat, un solde positif = heures supplémentaires à payer, un solde négatif = heures payées en trop.</div>
+      {list.length === 0 && <div style={{ fontSize: 12, color: "#9E9E9E" }}>Aucun contrat modulable avec dates et heures par semaine. Dans « Contrats et avenants », choisis « CDD saisonnier modulable », renseigne les dates et les heures par semaine.</div>}
+      {list.map(function (x, i) {
+        var m = x.m, cum = 0, cumL = 0;
+        var tot = Math.round((m.totD + m.totP) * 10) / 10;
+        return <div key={i} style={{ borderTop: "1px solid #F1F1F1", padding: "8px 0" }}>
+          <div style={{ fontSize: 13, fontWeight: 700 }}>{x.e.prenom || x.e.nom} · {m.av.hs} h/sem du {m.av.debut} au {m.av.fin} · total à faire {m.totL} h</div>
+          <table style={{ fontSize: 11, borderCollapse: "collapse", marginTop: 4 }}><thead><tr style={{ color: "#757575" }}><th style={{ textAlign: "left", padding: "2px 8px" }}>Mois</th><th>Lissé payé</th><th>Réalisé</th><th>Prévu</th><th>Écart du mois</th><th>Écart cumulé</th></tr></thead><tbody>
+            {m.months.map(function (r) {
+              var real = r.done + r.plan; cum += real - r.lisse; cumL += r.lisse;
+              var c = Math.round(cum * 10) / 10, d = Math.round((real - r.lisse) * 10) / 10;
+              return <tr key={r.ym} style={{ textAlign: "center" }}><td style={{ textAlign: "left", padding: "2px 8px" }}>{r.ym}</td><td>{r.lisse}</td><td>{r.done}</td><td>{r.plan}</td><td style={{ color: d > 0 ? "#E65100" : d < 0 ? "#1565C0" : "#616161" }}>{d > 0 ? "+" : ""}{d}</td><td style={{ fontWeight: 700, color: c > 0 ? "#E65100" : c < 0 ? "#1565C0" : "#616161" }}>{c > 0 ? "+" : ""}{c}</td></tr>;
+            })}
+          </tbody></table>
+          <div style={{ fontSize: 12, marginTop: 4, fontWeight: 700, color: m.ecart > 0 ? "#E65100" : m.ecart < 0 ? "#1565C0" : "#2E7D32" }}>
+            Fin de contrat prévue : {tot} h au planning pour {m.totL} h à faire → {m.ecart > 0 ? "+" + m.ecart + " h supplémentaires à payer" : m.ecart < 0 ? m.ecart + " h : payées en trop (ou à placer au planning)" : "pile les heures du contrat"}
+            {m.ecart < 0 && Number(x.e.taux) > 0 ? " (≈ " + Math.round(-m.ecart * Number(x.e.taux)) + " € brut)" : ""}
+          </div>
+        </div>;
+      })}
+      <div style={{ marginTop: 8, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 12 }}>
+        <span>Export pour le service paie, mois :</span>
+        <input type="month" value={month} onChange={function (ev) { setMonth(ev.target.value); }} style={{ padding: "3px 6px" }} />
+        <button onClick={exportMonth} style={{ padding: "5px 12px", borderRadius: 6, border: "1px solid #2E7D32", background: "#E8F5E9", cursor: "pointer", fontWeight: 700 }}>⬇ Heures réellement travaillées (CSV)</button>
+      </div>
+    </div>
+  );
+}
+
 function AssistanteRH(props) {
   var team = props.team || [], shifts = props.shifts || {};
   var today = fmtLocal(new Date()), y = new Date().getFullYear();
@@ -1197,6 +1284,11 @@ function AssistanteRH(props) {
     if (e.fin && e.fin < today && e.fin >= annShiftDate(today, -30) && cp.restants > 0.5) add(1, "Congés payés", nom + " : contrat terminé le " + e.fin + ", " + cp.restants + " jour(s) de congés restants à régler en indemnité. À vérifier avec Endrix.");
     if (e.fin && e.fin >= today && e.fin <= in30) add(1, "Contrats", nom + " : fin de contrat le " + e.fin + ". Prévoir solde de tout compte, attestation France Travail, ou renouvellement par avenant.");
     if (e.debut && e.debut > today && e.debut <= in21) add(1, "Contrats", nom + " : démarre le " + e.debut + ". La DPAE doit être faite avant le premier jour de travail.");
+    p27Modul(e, shifts, today).forEach(function (m) {
+      if (m.av.fin < today) return;
+      if (m.ecart >= 10) add(1, "Modulation", nom + " : le planning prévoit " + m.ecart + " h de plus que le contrat (" + m.totL + " h). Ce seront des heures supplémentaires à payer, ou retire des heures au planning.");
+      if (m.ecart <= -10) add(1, "Modulation", nom + " : il manque " + (-m.ecart) + " h au planning pour atteindre les " + m.totL + " h du contrat (heures payées en trop sinon). Ajoute des heures aux périodes chargées.");
+    });
     var ct = p27Contract(e, today > (e.debut || "") ? today : (e.debut || today));
     var taux = Number(e.taux) || 0, isApp = /apprenti|stage|stagiaire/i.test((e.contrat || "") + " " + (e.type || ""));
     if (taux > 0 && taux < P27_SMIC && !isApp && (!e.fin || e.fin >= today)) add(1, "Paie", nom + " : taux horaire " + taux + " € inférieur au SMIC actuel (" + P27_SMIC + " €).");
@@ -1221,6 +1313,7 @@ function AssistanteRH(props) {
           </div>;
         })}
       </div>
+      <ModulationPanel team={cur} shifts={shifts} today={today} />
       <AlertSection year={seasonYear} shifts={shifts} team={cur} freq={props.freq || {}} today={today} />
       <NotesAlertes alertes={props.alertes} setAlertes={props.setAlertes} />
     </div>
