@@ -1424,6 +1424,16 @@ function p27WritePunch(emp, punch, localSet) {
   } catch (e) { console.error("pointage fb", e); }
 }
 
+function p27DeletePunch(emp, ds, ts, localSet) {
+  var k = emp + "_" + ds;
+  function flt(list) { return p27Norm(list).filter(function (p) { return p.ts !== ts; }); }
+  localSet(function (prev) { var n = Object.assign({}, prev || {}); n[k] = flt(n[k]); try { localStorage.setItem(P27_PUNCH_KEY, JSON.stringify(n)); } catch (e) {} return n; });
+  try {
+    var db = typeof getFbDb === "function" ? getFbDb() : null;
+    if (db) db.ref((window.ABR_ROOT || "abracadaparc/") + P27_PUNCH_KEY + "/" + k).transaction(function (cur) { return flt(cur); });
+  } catch (e) { console.error("pointage fb", e); }
+}
+
 function Pointage27Kiosk(props) {
   var team = props.team, punches = props.punches, setPunches = props.setPunches, codes = props.codes;
   var st = React.useState({ badge: "", pin: "", msg: "", who: null, fails: 0, lockUntil: (function () { try { return Number(localStorage.getItem("abr27_lock") || 0); } catch (e) { return 0; } })(), now: Date.now() }), s = st[0], setS = st[1];
@@ -1501,6 +1511,14 @@ function Pointage27Tab(props) {
     var ts = new Date(ds + "T" + hhmm + ":00").getTime(); if (isNaN(ts)) return;
     p27WritePunch(e.id, { t: t, ts: ts, src: "gestion", note: "correction manuelle" }, setPunches);
   }
+  var fs = React.useState({ emp: "", ds: fmtLocal(new Date()), t: "in", hh: "09:00", msg: "" }), f = fs[0], setF = fs[1];
+  function addFix() {
+    var e = cur.filter(function (x) { return x.id === f.emp; })[0];
+    if (!e) { setF(Object.assign({}, f, { msg: "Choisis un salarié." })); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(f.ds) || !/^\d{2}:\d{2}$/.test(f.hh)) { setF(Object.assign({}, f, { msg: "Date ou heure invalide." })); return; }
+    fix(e, f.ds, f.t, f.hh);
+    setF(Object.assign({}, f, { msg: "Pointage ajouté (correction manuelle tracée)." }));
+  }
   var ym = m.ym, days = p27DaysIn(ym), rows = [];
   cur.forEach(function (e) {
     var tot = 0;
@@ -1529,8 +1547,17 @@ function Pointage27Tab(props) {
     </div>
     <div style={card}>
       <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 6 }}>Récapitulatif <input type="month" value={m.ym} onChange={function (ev) { setM(Object.assign({}, m, { ym: ev.target.value })); }} /></div>
+      <div style={{ fontSize: 12, margin: "6px 0", padding: 8, background: "#F5F5F5", borderRadius: 8 }}>
+        <b>Ajouter un pointage oublié</b> :{" "}
+        <select value={f.emp} onChange={function (ev) { setF(Object.assign({}, f, { emp: ev.target.value })); }}><option value="">Salarié…</option>{cur.map(function (e) { return <option key={e.id} value={e.id}>{e.prenom || e.nom}</option>; })}</select>{" "}
+        <input type="date" value={f.ds} onChange={function (ev) { setF(Object.assign({}, f, { ds: ev.target.value })); }} />{" "}
+        <select value={f.t} onChange={function (ev) { setF(Object.assign({}, f, { t: ev.target.value })); }}>{Object.keys(P27_PUNCH_LABEL).map(function (t) { return <option key={t} value={t}>{P27_PUNCH_LABEL[t]}</option>; })}</select>{" "}
+        <input type="time" value={f.hh} onChange={function (ev) { setF(Object.assign({}, f, { hh: ev.target.value })); }} />{" "}
+        <button onClick={addFix}>Ajouter</button> <span style={{ color: "#2E7D32" }}>{f.msg}</span>
+      </div>
       {rows.length === 0 && <div style={{ fontSize: 12, color: "#78909C" }}>Aucun pointage ce mois-ci.</div>}
-      {rows.map(function (x, i) { return <div key={i} style={{ fontSize: 12, padding: "3px 0", borderBottom: "1px solid #ECEFF1" }}>{x.ds} · {x.e.prenom || x.e.nom} · {x.r.in ? p27TimeOf(x.r.in) : "?"} → {x.r.out ? p27TimeOf(x.r.out) : "?"} · pause {x.r.pauseMin} min · <b>{(x.r.workedMin / 60).toFixed(2)} h</b>{x.r.anomalies.map(function (a, j) { return <div key={j} style={{ color: "#B71C1C" }}>⚠ {a}</div>; })}</div>; })}
+      {rows.map(function (x, i) { return <div key={i} style={{ fontSize: 12, padding: "3px 0", borderBottom: "1px solid #ECEFF1" }}>{x.ds} · {x.e.prenom || x.e.nom} · {x.r.in ? p27TimeOf(x.r.in) : "?"} → {x.r.out ? p27TimeOf(x.r.out) : "?"} · pause {x.r.pauseMin} min · <b>{(x.r.workedMin / 60).toFixed(2)} h</b>{x.r.anomalies.map(function (a, j) { return <div key={j} style={{ color: "#B71C1C" }}>⚠ {a}</div>; })}
+        <div style={{ color: "#78909C" }}>{p27Norm(x.list).sort(function (a, b) { return a.ts - b.ts; }).map(function (p, j) { return <span key={j} style={{ marginRight: 8 }}>{P27_PUNCH_LABEL[p.t]} {p27TimeOf(p.ts)}{p.src === "gestion" ? " (corrigé)" : ""} <button title="Supprimer ce pointage" onClick={function () { p27DeletePunch(x.e.id, x.ds, p.ts, setPunches); }} style={{ border: "none", background: "none", cursor: "pointer", color: "#B71C1C" }}>✕</button></span>; })}</div></div>; })}
     </div>
   </div>;
 }
