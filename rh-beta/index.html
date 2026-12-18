@@ -9743,7 +9743,8 @@ function AssistanteRH(props) {
     for (var di = 1; di <= 7; di++) {
       var pds = annShiftDate(today, -di), pl = punchesA[e.id + "_" + pds]; if (!pl) continue;
       var pr = p27PunchDay(pl, { minor: !!e.mineur });
-      if (!pr.complete) add(2, "Pointage", (e.prenom || e.nom) + " le " + pds + " : pointage incomplet (" + pr.anomalies.join(" ") + ") À corriger dans l'onglet Pointage avant la paie.");
+      if (!p27Norm(pl).length) add(2, "Pointage", (e.prenom || e.nom) + " le " + pds + " : données de pointage illisibles. À vérifier ou ressaisir dans l'onglet Pointage.");
+      else if (!pr.complete) add(2, "Pointage", (e.prenom || e.nom) + " le " + pds + " : pointage incomplet (" + pr.anomalies.join(" ") + ") À corriger dans l'onglet Pointage avant la paie.");
       else if (pr.anomalies.length) add(1, "Pointage", (e.prenom || e.nom) + " le " + pds + " : " + pr.anomalies.join(" "));
     }
   });
