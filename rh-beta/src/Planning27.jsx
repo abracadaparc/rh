@@ -1164,7 +1164,11 @@ function p27CP(emp, shifts, today) {
 
 // ═══ Modulation : compteur d'heures sur toute la durée du contrat ═══
 function p27DaysIn(ym) { var y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7)); return new Date(y, m, 0).getDate(); }
-function p27Modul(emp, shifts, today) {
+function p27RealH(empId, ds, punches, minor) {
+  var l = punches && punches[empId + "_" + ds]; if (!l) return null;
+  var r = p27PunchDay(l, { minor: minor }); return r.complete ? Math.round(r.workedMin / 6) / 10 : null;
+}
+function p27Modul(emp, shifts, today, punches) {
   var res = [];
   (emp.avenants || []).forEach(function (av) {
     if (!av || !av.modulable || !(Number(av.hs) > 0) || !av.debut || !av.fin) return;
@@ -1175,7 +1179,8 @@ function p27Modul(emp, shifts, today) {
       var overlap = Math.round((new Date(z + "T12:00") - new Date(a + "T12:00")) / 86400000) + 1;
       var lisse = Number(av.hs) * 52 / 12 * (overlap / dim), done = 0, plan = 0;
       for (var i = 0; i < overlap; i++) {
-        var ds = annShiftDate(a, i), sh = shifts[emp.id + "_" + ds];
+        var ds = annShiftDate(a, i), sh = shifts[emp.id + "_" + ds], rh = ds <= today ? p27RealH(emp.id, ds, punches, !!emp.mineur) : null;
+        if (rh != null) { done += rh; continue; }
         if (sh && sh.type === "travail") { var h = Number(sh.h) || (sh.deb && sh.fin ? p27Hours(sh.deb, sh.fin) : 0); if (ds <= today) done += h; else plan += h; }
       }
       months.push({ ym: cur, lisse: Math.round(lisse * 10) / 10, done: Math.round(done * 10) / 10, plan: Math.round(plan * 10) / 10 });
@@ -1188,6 +1193,7 @@ function p27Modul(emp, shifts, today) {
   return res;
 }
 
+function p27Cell(v) { var t = String(v == null ? "" : v).replace(/[\r\n;"]/g, " "); return /^[=+\-@\t]/.test(t) && isNaN(Number(t.replace(",", "."))) ? "'" + t : t; }
 function p27CsvDownload(name, text) {
   var blob = new Blob(["\ufeff" + text], { type: "text/csv;charset=utf-8" });
   var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
@@ -1200,20 +1206,25 @@ function ModulationPanel(props) {
   var defMonth = fmtLocal(pm).slice(0, 7);
   var st = React.useState(defMonth), month = st[0], setMonth = st[1];
   var list = [];
-  team.forEach(function (e) { p27Modul(e, shifts, today).forEach(function (m) { list.push({ e: e, m: m }); }); });
+  var punches = props.punches || {};
+  team.forEach(function (e) { p27Modul(e, shifts, today, punches).forEach(function (m) { list.push({ e: e, m: m }); }); });
   function exportMonth() {
-    var lines = ["Salarié;Date;Début;Fin;Heures travaillées"], sums = [];
+    var lines = ["Salarié;Date;Début;Fin;Heures travaillées;Source"], sums = [];
     team.forEach(function (e) {
       var tot = 0;
-      Object.keys(shifts).forEach(function (k) {
-        if (k.slice(0, -11) !== e.id) return;
+      var keys = {}; Object.keys(shifts).forEach(function (k) { if (k.slice(0, -11) === e.id) keys[k] = 1; });
+      Object.keys(punches).forEach(function (k) { if (k.slice(0, -11) === e.id) keys[k] = 1; });
+      Object.keys(keys).sort().forEach(function (k) {
         var ds = k.slice(-10), sh = shifts[k];
-        if (ds.slice(0, 7) !== month || !sh || sh.type !== "travail") return;
+        if (ds.slice(0, 7) !== month) return;
+        var pl = punches[k], pr = pl ? p27PunchDay(pl, { minor: !!e.mineur }) : null;
+        if (pr && pr.complete) { var hp = Math.round(pr.workedMin / 6) / 10; tot += hp; lines.push([p27Cell(e.prenom || e.nom), ds, p27TimeOf(pr.in), p27TimeOf(pr.out), String(hp).replace(".", ","), "pointage"].join(";")); return; }
+        if (!sh || sh.type !== "travail") return;
         var h = Number(sh.h) || (sh.deb && sh.fin ? p27Hours(sh.deb, sh.fin) : 0); tot += h;
-        lines.push([e.prenom || e.nom, ds, sh.deb || "", sh.fin || "", String(h).replace(".", ",")].join(";"));
+        lines.push([p27Cell(e.prenom || e.nom), ds, p27Cell(sh.deb), p27Cell(sh.fin), String(h).replace(".", ","), pr ? "planning (pointage incomplet)" : "planning"].join(";"));
       });
-      var lis = 0; p27Modul(e, shifts, today).forEach(function (m) { m.months.forEach(function (x) { if (x.ym === month) lis += x.lisse; }); });
-      if (tot > 0 || lis > 0) sums.push([e.prenom || e.nom, "TOTAL " + month, "", "", String(Math.round(tot * 10) / 10).replace(".", ",") + " (lissé payé : " + String(Math.round(lis * 10) / 10).replace(".", ",") + ")"].join(";"));
+      var lis = 0; p27Modul(e, shifts, today, punches).forEach(function (m) { m.months.forEach(function (x) { if (x.ym === month) lis += x.lisse; }); });
+      if (tot > 0 || lis > 0) sums.push([p27Cell(e.prenom || e.nom), "TOTAL " + month, "", "", String(Math.round(tot * 10) / 10).replace(".", ",") + " (lissé payé : " + String(Math.round(lis * 10) / 10).replace(".", ",") + ")"].join(";"));
     });
     p27CsvDownload("heures_travaillees_" + month + ".csv", lines.concat([""]).concat(sums).join("\n"));
   }
@@ -1250,6 +1261,7 @@ function ModulationPanel(props) {
 }
 
 function AssistanteRH(props) {
+  var punchesA = useStorage(P27_PUNCH_KEY, {})[0] || {};
   var team = props.team || [], shifts = props.shifts || {};
   var today = fmtLocal(new Date()), y = new Date().getFullYear();
   var seasonYear = today > y + "-11-10" ? y + 1 : y;
@@ -1265,7 +1277,7 @@ function AssistanteRH(props) {
     if (e.fin && e.fin < today && e.fin >= annShiftDate(today, -30) && cp.restants > 0.5) add(1, "Congés payés", nom + " : contrat terminé le " + e.fin + ", " + cp.restants + " jour(s) de congés restants à régler en indemnité. À vérifier avec Endrix.");
     if (e.fin && e.fin >= today && e.fin <= in30) add(1, "Contrats", nom + " : fin de contrat le " + e.fin + ". Prévoir solde de tout compte, attestation France Travail, ou renouvellement par avenant.");
     if (e.debut && e.debut > today && e.debut <= in21) add(1, "Contrats", nom + " : démarre le " + e.debut + ". La DPAE doit être faite avant le premier jour de travail.");
-    p27Modul(e, shifts, today).forEach(function (m) {
+    p27Modul(e, shifts, today, punchesA).forEach(function (m) {
       if (m.av.fin < today) return;
       if (m.ecart >= 10) add(1, "Modulation", nom + " : le planning prévoit " + m.ecart + " h de plus que le contrat (" + m.totL + " h). Ce seront des heures supplémentaires à payer, ou retire des heures au planning.");
       if (m.ecart <= -10) add(1, "Modulation", nom + " : il manque " + (-m.ecart) + " h au planning pour atteindre les " + m.totL + " h du contrat (heures payées en trop sinon). Ajoute des heures aux périodes chargées.");
@@ -1276,6 +1288,14 @@ function AssistanteRH(props) {
     if (ct && ct.modulable && (!e.fin || e.fin >= in21) && (!e.debut || e.debut <= in21)) {
       var has = false; for (var i = 0; i < 7; i++) { var k = e.id + "_" + annShiftDate(in21, i); if (shifts[k]) has = true; }
       if (!has) add(1, "Planning", nom + " (modulation) : aucun planning saisi pour la semaine du " + annLabel(in21) + ". À remettre 3 semaines à l'avance.");
+    }
+  });
+  cur.forEach(function (e) {
+    for (var di = 1; di <= 7; di++) {
+      var pds = annShiftDate(today, -di), pl = punchesA[e.id + "_" + pds]; if (!pl) continue;
+      var pr = p27PunchDay(pl, { minor: !!e.mineur });
+      if (!pr.complete) add(2, "Pointage", (e.prenom || e.nom) + " le " + pds + " : pointage incomplet (" + pr.anomalies.join(" ") + ") À corriger dans l'onglet Pointage avant la paie.");
+      else if (pr.anomalies.length) add(1, "Pointage", (e.prenom || e.nom) + " le " + pds + " : " + pr.anomalies.join(" "));
     }
   });
   var open = seasonYear + "-03-31", dleft = Math.round((new Date(open + "T12:00") - new Date(today + "T12:00")) / 86400000);
@@ -1294,9 +1314,204 @@ function AssistanteRH(props) {
           </div>;
         })}
       </div>
-      <ModulationPanel team={cur} shifts={shifts} today={today} />
+      <ModulationPanel team={cur} shifts={shifts} today={today} punches={punchesA} />
       <AlertSection year={seasonYear} shifts={shifts} team={cur} freq={props.freq || {}} today={today} />
       <NotesAlertes alertes={props.alertes} setAlertes={props.setAlertes} />
     </div>
   );
 }
+
+/* ============================================================
+   POINTAGE (beta) — tablette du parc, code personnel + badge
+   Stockage : abracadaparc/<ABR_ROOT>/abr27_pointages_v1/<empId>_<date> = [{t,ts,src,note}]
+   t : in | ps (début pause) | pe (fin pause) | out
+   ============================================================ */
+var P27_PAUSE = 30, P27_TOL = 5, P27_REMIND_H = 5, P27_CODES_KEY = "abr27_pointage_codes_v1", P27_DEV_KEY = "abr27_pointage_devices_v1", P27_PUNCH_KEY = "abr27_pointages_v1";
+var P27_PUNCH_LABEL = { in: "Prise de poste", ps: "Début de pause", pe: "Fin de pause", out: "Fin de poste" };
+
+function p27DateOf(ts) { return fmtLocal(new Date(ts)); }
+function p27TimeOf(ts) { var d = new Date(ts); return p27Pad(d.getHours()) + ":" + p27Pad(d.getMinutes()); }
+
+// Nettoie une liste de pointages venant de Firebase (tableau, objet indexé ou donnée corrompue)
+function p27Norm(list) {
+  var arr = Array.isArray(list) ? list : (list && typeof list === "object" ? Object.keys(list).map(function (k) { return list[k]; }) : []);
+  return arr.filter(function (p) { return p && typeof p === "object" && (p.t === "in" || p.t === "ps" || p.t === "pe" || p.t === "out") && typeof p.ts === "number" && isFinite(p.ts); });
+}
+// Prochaines actions autorisées d'après la séquence déjà pointée (anti-incohérence)
+function p27Next(punches) {
+  var last = null; p27Norm(punches).sort(function (a, b) { return a.ts - b.ts; }).forEach(function (p) { last = p.t; });
+  if (!last || last === "out") return last === "out" ? [] : ["in"];
+  if (last === "in") return ["ps", "out"];
+  if (last === "ps") return ["pe"];
+  if (last === "pe") return ["out"];
+  return [];
+}
+
+// Calcul d'une journée. opts : {minor, pause, tol, noPunchDeduct}
+function p27PunchDay(punches, opts) {
+  opts = opts || {}; var pause = opts.pause == null ? P27_PAUSE : opts.pause, tol = opts.tol == null ? P27_TOL : opts.tol;
+  var list = p27Norm(punches).slice().sort(function (a, b) { return a.ts - b.ts; });
+  var res = { in: null, out: null, grossMin: 0, pauseMin: 0, deductMin: 0, workedMin: 0, anomalies: [], complete: false };
+  var inP = list.filter(function (p) { return p.t === "in"; })[0];
+  var outP = list.filter(function (p) { return p.t === "out"; }).slice(-1)[0];
+  if (!inP) { if (list.length) res.anomalies.push("Pas de prise de poste pointée."); return res; }
+  res.in = inP.ts;
+  var open = null;
+  list.forEach(function (p) {
+    if (p.t === "ps") { if (open != null) res.anomalies.push("Deux débuts de pause de suite."); open = p.ts; }
+    if (p.t === "pe") { if (open == null) res.anomalies.push("Fin de pause sans début."); else { res.pauseMin += Math.round((p.ts - open) / 60000); open = null; } }
+  });
+  if (open != null) res.anomalies.push("Début de pause sans fin de pause.");
+  if (!outP || outP.ts <= inP.ts) { res.anomalies.push(outP ? "Fin de poste avant la prise de poste." : "Fin de poste non pointée."); return res; }
+  res.out = outP.ts; res.grossMin = Math.round((outP.ts - inP.ts) / 60000);
+  var needAfter = opts.minor ? 270 : 360, hadPause = res.pauseMin > 0 || list.some(function (p) { return p.t === "ps"; });
+  if (res.grossMin >= needAfter && !hadPause) {
+    res.deductMin = opts.noPunchDeduct == null ? pause : opts.noPunchDeduct;
+    res.anomalies.push("Pause non pointée : " + res.deductMin + " min retirées d'office. À faire confirmer par le salarié.");
+  } else if (hadPause) {
+    if (res.pauseMin > pause + tol) { res.deductMin = res.pauseMin; res.anomalies.push("Pause de " + res.pauseMin + " min (plus de " + (pause + tol) + " min) : retirée en totalité."); }
+    else { res.deductMin = pause; if (res.pauseMin < 20) res.anomalies.push("Pause de " + res.pauseMin + " min : moins de 20 min (obligation légale à partir de 6 h)."); }
+  }
+  if (res.deductMin > res.grossMin) res.deductMin = res.grossMin;
+  if (res.grossMin > 13 * 60) res.anomalies.push("Journée de plus de 13 h : oubli probable de fin de poste.");
+  res.workedMin = res.grossMin - res.deductMin; res.complete = true;
+  return res;
+}
+
+function p27Sha(str) {
+  try {
+    if (window.crypto && window.crypto.subtle) {
+      return window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(str)).then(function (b) {
+        return Array.prototype.map.call(new Uint8Array(b), function (x) { return ("0" + x.toString(16)).slice(-2); }).join("");
+      });
+    }
+  } catch (e) {}
+  return Promise.reject(new Error("crypto indisponible"));
+}
+function p27RandCode(n) { var a = new Uint32Array(n), s = ""; (window.crypto || {}).getRandomValues ? window.crypto.getRandomValues(a) : a.forEach(function (_, i) { a[i] = Math.floor(Math.random() * 1e9); }); for (var i = 0; i < n; i++) s += a[i] % 10; return s; }
+
+// Écriture atomique d'un pointage (transaction Firebase si dispo, sinon local)
+function p27WritePunch(emp, punch, localSet) {
+  var k = emp + "_" + p27DateOf(punch.ts);
+  function upd(list) { list = p27Norm(list); list.push(punch); return list; }
+  localSet(function (prev) { var n = Object.assign({}, prev || {}); n[k] = upd(n[k]); try { localStorage.setItem(P27_PUNCH_KEY, JSON.stringify(n)); } catch (e) {} return n; });
+  try {
+    var db = typeof getFbDb === "function" ? getFbDb() : null;
+    if (db) {
+      var root = (window.ABR_ROOT || "abracadaparc/");
+      db.ref(root + P27_PUNCH_KEY + "/" + k).transaction(function (cur) { return upd(cur); });
+    }
+  } catch (e) { console.error("pointage fb", e); }
+}
+
+function Pointage27Kiosk(props) {
+  var team = props.team, punches = props.punches, setPunches = props.setPunches, codes = props.codes;
+  var st = React.useState({ badge: "", pin: "", msg: "", who: null, fails: 0, lockUntil: (function () { try { return Number(localStorage.getItem("abr27_lock") || 0); } catch (e) { return 0; } })(), now: Date.now() }), s = st[0], setS = st[1];
+  React.useEffect(function () { var i = setInterval(function () { setS(function (x) { return Object.assign({}, x, { now: Date.now() }); }); }, 1000); return function () { clearInterval(i); }; }, []);
+  React.useEffect(function () { if (!s.who && !s.msg) return; var t = setTimeout(function () { setS(function (x) { return Object.assign({}, x, { who: null, msg: "", badge: "", pin: "" }); }); }, 12000); return function () { clearTimeout(t); }; }, [s.who, s.msg]);
+  function login() {
+    if (s.now < s.lockUntil) { setS(Object.assign({}, s, { msg: "Trop d'essais. Réessaie dans " + Math.ceil((s.lockUntil - s.now) / 1000) + " s." })); return; }
+    var found = null, bad = "Code ou badge incorrect.";
+    var ids = Object.keys(codes || {});
+    Promise.all(ids.map(function (id) { return Promise.all([p27Sha("b|" + id + "|" + s.badge.trim()), p27Sha("p|" + id + "|" + s.pin.trim())]).then(function (h) { return { id: id, b: h[0] === codes[id].badge, p: h[1] === codes[id].pin }; }); })).then(function (rs) {
+      var m = rs.filter(function (r) { return r.b && r.p; })[0];
+      if (m) found = team.filter(function (e) { return e.id === m.id && e.actif; })[0];
+      if (!found) { var f = s.fails + 1; setS(Object.assign({}, s, { msg: bad, fails: f, lockUntil: f >= 5 ? Date.now() + 300000 : 0, pin: "" })); if (f >= 5) { try { localStorage.setItem("abr27_lock", String(Date.now() + 300000)); } catch (e) {} } return; }
+      setS(Object.assign({}, s, { who: found, msg: "", fails: 0, pin: "", badge: "" }));
+    }).catch(function () { setS(Object.assign({}, s, { msg: "Erreur technique : pointage impossible. Préviens Vanessa." })); });
+  }
+  function punch(t) {
+    var ts = Date.now(), emp = s.who;
+    p27WritePunch(emp.id, { t: t, ts: ts, src: "tablette" }, setPunches);
+    setS(Object.assign({}, s, { who: null, badge: "", pin: "", msg: "✅ " + (emp.prenom || emp.nom) + " : " + P27_PUNCH_LABEL[t] + " à " + p27TimeOf(ts) }));
+  }
+  var big = { fontSize: 22, padding: "14px 16px", borderRadius: 12, border: "2px solid #90A4AE", width: "100%", boxSizing: "border-box", marginBottom: 10 };
+  if (s.who) {
+    var k = s.who.id + "_" + p27DateOf(s.now), list = p27Norm((punches || {})[k]).sort(function (a, b) { return a.ts - b.ts; }), nx = p27Next(list);
+    var inP = list.filter(function (p) { return p.t === "in"; })[0], hadPs = list.some(function (p) { return p.t === "ps"; });
+    var remind = inP && !hadPs && nx.indexOf("ps") >= 0 && (s.now - inP.ts) / 3600000 >= P27_REMIND_H;
+    return <div style={{ maxWidth: 480, margin: "0 auto", textAlign: "center" }}>
+      <div style={{ fontSize: 26, fontWeight: 800 }}>Bonjour {s.who.prenom || s.who.nom}</div>
+      <div style={{ fontSize: 14, color: "#616161", marginBottom: 12 }}>{p27TimeOf(s.now)}{list.length ? " — dernier pointage : " + P27_PUNCH_LABEL[list[list.length - 1].t] + " à " + p27TimeOf(list[list.length - 1].ts) : ""}</div>
+      {remind && <div style={{ background: "#FFF3E0", border: "2px solid #FB8C00", borderRadius: 10, padding: 10, marginBottom: 10, fontWeight: 700 }}>Pense à pointer ta pause (5 h de travail).</div>}
+      {nx.length === 0 && <div style={{ fontSize: 16, padding: 12 }}>Ta journée est terminée. À demain !</div>}
+      {nx.map(function (t) { return <button key={t} onClick={function () { punch(t); }} style={{ display: "block", width: "100%", fontSize: 22, padding: 18, marginBottom: 10, borderRadius: 12, border: "none", background: t === "out" ? "#C62828" : "#2E7D32", color: "#fff", fontWeight: 800 }}>{P27_PUNCH_LABEL[t]}</button>; })}
+      <button onClick={function () { setS(Object.assign({}, s, { who: null })); }} style={{ fontSize: 14, padding: 8, border: "none", background: "none", color: "#607D8B" }}>Annuler</button>
+    </div>;
+  }
+  return <div style={{ maxWidth: 420, margin: "0 auto", textAlign: "center" }}>
+    <div style={{ fontSize: 40, fontWeight: 800 }}>{p27TimeOf(s.now)}</div>
+    <div style={{ fontSize: 13, color: "#78909C", marginBottom: 14 }}>{annLabel(p27DateOf(s.now))}</div>
+    {s.msg && <div style={{ fontSize: 17, fontWeight: 700, margin: "0 0 12px", color: s.msg.indexOf("✅") === 0 ? "#2E7D32" : "#B71C1C" }}>{s.msg}</div>}
+    <input autoFocus value={s.badge} onChange={function (e) { setS(Object.assign({}, s, { badge: e.target.value })); }} placeholder="Badge (scanner ou saisir)" style={big} autoComplete="off" />
+    <input value={s.pin} onChange={function (e) { setS(Object.assign({}, s, { pin: e.target.value.replace(/\D/g, "").slice(0, 4) })); }} placeholder="Code à 4 chiffres" type="password" inputMode="numeric" style={big} autoComplete="off" onKeyDown={function (e) { if (e.key === "Enter") login(); }} />
+    <button onClick={login} disabled={!s.badge || s.pin.length !== 4} style={{ width: "100%", fontSize: 20, padding: 14, borderRadius: 12, border: "none", background: s.badge && s.pin.length === 4 ? "#1565C0" : "#B0BEC5", color: "#fff", fontWeight: 800 }}>Valider</button>
+  </div>;
+}
+
+function Pointage27Tab(props) {
+  var team = props.team || [];
+  var pst = useStorage(P27_PUNCH_KEY, {}), punches = pst[0], setPunches = pst[1];
+  var cst = useStorage(P27_CODES_KEY, {}), codes = cst[0], setCodes = cst[1];
+  var dst = useStorage(P27_DEV_KEY, {}), devs = dst[0], setDevs = dst[1];
+  var ms = React.useState({ mode: "gestion", ym: fmtLocal(new Date()).slice(0, 7), shown: {}, tabletOk: false, msg: "" }), m = ms[0], setM = ms[1];
+  var cur = team.filter(function (e) { return e && e.actif && !e.hist26; });
+  React.useEffect(function () {
+    var tok = null; try { tok = localStorage.getItem("abr27_tablet_token"); } catch (e) {}
+    if (!tok) { setM(function (x) { return Object.assign({}, x, { tabletOk: false }); }); return; }
+    p27Sha("dev|" + tok).then(function (h) { setM(function (x) { return Object.assign({}, x, { tabletOk: !!(devs && devs[h]) }); }); }).catch(function () {});
+  }, [devs]);
+  function registerTablet() {
+    var tok = p27RandCode(24);
+    p27Sha("dev|" + tok).then(function (h) {
+      try { localStorage.setItem("abr27_tablet_token", tok); } catch (e) {}
+      var n = Object.assign({}, devs || {}); n[h] = { name: "Tablette billetterie", at: Date.now() }; setDevs(n);
+      setM(function (x) { return Object.assign({}, x, { msg: "Cet appareil est maintenant la tablette de pointage." }); });
+    });
+  }
+  function unregister() { try { localStorage.removeItem("abr27_tablet_token"); } catch (e) {} setM(function (x) { return Object.assign({}, x, { tabletOk: false, mode: "gestion" }); }); }
+  function genCodes(e) {
+    var pin = p27RandCode(4), badge = "BDG" + p27RandCode(6);
+    Promise.all([p27Sha("p|" + e.id + "|" + pin), p27Sha("b|" + e.id + "|" + badge)]).then(function (h) {
+      var n = Object.assign({}, codes || {}); n[e.id] = { pin: h[0], badge: h[1], at: Date.now() }; setCodes(n);
+      setM(function (x) { var sh = Object.assign({}, x.shown); sh[e.id] = { pin: pin, badge: badge }; return Object.assign({}, x, { shown: sh }); });
+    });
+  }
+  function fix(e, ds, t, hhmm) {
+    var ts = new Date(ds + "T" + hhmm + ":00").getTime(); if (isNaN(ts)) return;
+    p27WritePunch(e.id, { t: t, ts: ts, src: "gestion", note: "correction manuelle" }, setPunches);
+  }
+  var ym = m.ym, days = p27DaysIn(ym), rows = [];
+  cur.forEach(function (e) {
+    var tot = 0;
+    for (var d = 1; d <= days; d++) {
+      var ds = ym + "-" + p27Pad(d), list = (punches || {})[e.id + "_" + ds];
+      if (!list) continue;
+      var r = p27PunchDay(list, { minor: !!e.mineur }); tot += r.workedMin;
+      rows.push({ e: e, ds: ds, r: r, list: list });
+    }
+  });
+  if (m.mode === "tablette" && m.tabletOk) return <div style={{ padding: 16 }}><Pointage27Kiosk team={cur} punches={punches} setPunches={setPunches} codes={codes} /><div style={{ textAlign: "center", marginTop: 20 }}><button onClick={function () { setM(Object.assign({}, m, { mode: "gestion" })); }} style={{ fontSize: 11, color: "#90A4AE", border: "none", background: "none" }}>Quitter le mode tablette</button></div></div>;
+  var card = { background: "#fff", border: "1px solid #CFD8DC", borderRadius: 14, padding: 16, marginBottom: 14 };
+  return <div>
+    <div style={card}>
+      <div style={{ fontSize: 15, fontWeight: 800 }}>⏱️ Pointage des heures (beta, faux salariés)</div>
+      <div style={{ fontSize: 12, color: "#616161", margin: "6px 0 10px" }}>On pointe la prise de poste (pas l'arrivée), le début et la fin de pause, et la fin de poste. La pause standard est de 30 min non payées ; au-delà de {P27_PAUSE + P27_TOL} min elle est retirée en totalité. Sans pause pointée après 6 h, 30 min sont retirées d'office.</div>
+      <div style={{ fontSize: 12, marginBottom: 8 }}>{m.tabletOk ? "✅ Cet appareil est la tablette de pointage." : "Cet appareil n'est pas enregistré comme tablette de pointage : le pointage y est refusé."}</div>
+      <button onClick={registerTablet} style={{ marginRight: 8, padding: "6px 10px" }}>Enregistrer cet appareil comme tablette</button>
+      {m.tabletOk && <button onClick={function () { setM(Object.assign({}, m, { mode: "tablette" })); }} style={{ marginRight: 8, padding: "6px 10px" }}>Ouvrir le mode tablette</button>}
+      {m.tabletOk && <button onClick={unregister} style={{ padding: "6px 10px" }}>Désenregistrer</button>}
+      {m.msg && <div style={{ fontSize: 12, color: "#2E7D32", marginTop: 6 }}>{m.msg}</div>}
+    </div>
+    <div style={card}>
+      <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 6 }}>Codes personnels et badges</div>
+      {cur.map(function (e) { var sh = m.shown[e.id]; return <div key={e.id} style={{ fontSize: 12, padding: "3px 0" }}>{e.prenom || e.nom} : {codes && codes[e.id] ? "code créé" : "pas de code"} <button onClick={function () { genCodes(e); }} style={{ marginLeft: 6 }}>{codes && codes[e.id] ? "Renouveler" : "Créer"}</button>{sh && <b style={{ marginLeft: 8 }}>Badge {sh.badge} · Code {sh.pin} (à noter maintenant, non récupérable)</b>}</div>; })}
+    </div>
+    <div style={card}>
+      <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 6 }}>Récapitulatif <input type="month" value={m.ym} onChange={function (ev) { setM(Object.assign({}, m, { ym: ev.target.value })); }} /></div>
+      {rows.length === 0 && <div style={{ fontSize: 12, color: "#78909C" }}>Aucun pointage ce mois-ci.</div>}
+      {rows.map(function (x, i) { return <div key={i} style={{ fontSize: 12, padding: "3px 0", borderBottom: "1px solid #ECEFF1" }}>{x.ds} · {x.e.prenom || x.e.nom} · {x.r.in ? p27TimeOf(x.r.in) : "?"} → {x.r.out ? p27TimeOf(x.r.out) : "?"} · pause {x.r.pauseMin} min · <b>{(x.r.workedMin / 60).toFixed(2)} h</b>{x.r.anomalies.map(function (a, j) { return <div key={j} style={{ color: "#B71C1C" }}>⚠ {a}</div>; })}</div>; })}
+    </div>
+  </div>;
+}
+window.p27PunchDay = p27PunchDay;

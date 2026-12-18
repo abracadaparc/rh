@@ -140,7 +140,7 @@ html = must_replace(html, '  { start:"2026-04-18", end:"2026-05-04", label:"Vaca
 html = must_replace(html, 'const theo=emp.heures_mois/4.33,delta=h-theo;', 'const _ct=p27Contract(emp,fmtLocal(weeks[wi].mon)),theo=(_ct&&Number(_ct.hs)>0)?Number(_ct.hs):emp.heures_mois/4.33,delta=h-theo;', 1)
 
 html = must_replace(html, '    {id:"equipe_planning",icon:"📅",label:"Planning équipe"},\n',
-                    '    {id:"equipe_planning",icon:"📅",label:"Planning équipe"},\n    {id:"plan27",icon:"🗓️",label:"Années 2027+"},\n', 1)
+                    '    {id:"equipe_planning",icon:"📅",label:"Planning équipe"},\n    {id:"plan27",icon:"🗓️",label:"Années 2027+"},\n    {id:"pointage27",icon:"⏱️",label:"Pointage"},\n', 1)
 html = must_replace(html, "      return next;\n    });\n  }, [setShiftsRaw]);\n  const undoShift", "      return next;\n    });\n  }, [setShiftsRaw]);\n  React.useEffect(() => { if (!tReady || !sReady) return; if ((team || []).some(e => e && e.hist26 && e.hv === 2)) return; if (window.abrImport2026) window.abrImport2026(setTeam, setShifts); }, [tReady, sReady, (team || []).length]);\n  const undoShift", 1)
 html = must_replace(html, 'const activeTeam=team.filter(e=>e.actif);\n  const displayTeam=filterEmp==="equipe"?activeTeam', 'const activeTeam=team.filter(e=>e.actif&&(!e.hist26||(e.debut<=fmtLocal(week[6])&&e.fin>=fmtLocal(week[0]))));\n  const displayTeam=filterEmp==="equipe"?activeTeam', 1)
 html = must_replace(html, 'useStorage("abr26_notes_v1", ALERTES_INIT)', 'useStorage("abr27_notes_v1", ALERTES_INIT27)', 1)
@@ -151,6 +151,8 @@ html = must_replace(html, 'const lastCompletedMonth = `${today.getFullYear()}-${
 html = must_replace(html, '  const acquis = Math.round(months.size * 2.5 * 10) / 10;', '  const acquis = Math.round((months.size * 2.5 + Number(emp.cp_acquis_initial || 0)) * 10) / 10;', 1)
 html = must_replace(html, '    {id:"validation",    icon:"✅",label:"Validation paie"},\n', '', 1)
 html = html.replace("abracadaparc-rh.netlify.app", "abracadaparc.github.io/rh/")
+html = html.replace("Re-déployer sur Netlify (drag & drop du nouveau fichier — 30 secondes)", "Publier la nouvelle version sur GitHub Pages (dépôt abracadaparc/rh)")
+html = html.replace("Hébergement — Alternatives à Netlify", "Hébergement — GitHub Pages (actuel) et alternatives")
 html = must_replace(html, 'const CA_TARGET       = 300000;', 'const CA_TARGET       = 290000;   // objectif 2027 (encaissements TTC) : seuil ~257 k€ + ~33 k€ de marge\nconst CA_2026         = 262000;   // 2026 : 257 336 € encaissés au 30/11 + ~5 k€ estimés en décembre (banque, TTC)', 1)
 html = must_replace(html, 'const ca2026Growth = Math.round((CA_TARGET/CA_2025 - 1)*100);', 'const ca2026Growth = Math.round((CA_TARGET/CA_2026 - 1)*100);', 1)
 html = must_replace(html, 'ton CA cible de 300k€ est en-dessous de', 'ton CA cible de {Math.round(CA_TARGET/1000)}k€ est en-dessous de', 1)
@@ -169,7 +171,7 @@ html = must_replace(html, '"2026 — Réel (caisse TTC)"', '"2026 — Encaissé 
 html = must_replace(html, '"2024 — Réel"', '"2024 — Encaissé (banque, TTC)"', 1)
 html = must_replace(html, 'sub={`+${ca2026Growth}% vs 2026 (caisse)`}', 'sub={`+${ca2026Growth}% vs 2026`}', 1)
 html = must_replace(html, '        {tab==="equipe_planning"&&<PlanningEquipeTab team={team} shifts={shifts} setShifts={setShifts} calEvents={calEvents} setCalEvents={setCalEvents}/>}\n        {tab==="mois_admin"',
-                    '        {tab==="plan27"&&<AnneesTab team={team} shifts={shifts} setShifts={setShifts} freq={freq27} setFreq={setFreq27} draft={draft27} setDraft={setDraft27}/>}\n        {tab==="equipe_planning"&&<PlanningEquipeTab team={team} shifts={shifts} setShifts={setShifts} calEvents={calEvents} setCalEvents={setCalEvents}/>}\n        {tab==="mois_admin"', 1)
+                    '        {tab==="pointage27"&&<Pointage27Tab team={team}/>}\n        {tab==="plan27"&&<AnneesTab team={team} shifts={shifts} setShifts={setShifts} freq={freq27} setFreq={setFreq27} draft={draft27} setDraft={setDraft27}/>}\n        {tab==="equipe_planning"&&<PlanningEquipeTab team={team} shifts={shifts} setShifts={setShifts} calEvents={calEvents} setCalEvents={setCalEvents}/>}\n        {tab==="mois_admin"', 1)
 html = must_replace(html, "function App() {", comp + "\n\nfunction App() {", 1)
 
 
