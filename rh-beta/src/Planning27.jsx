@@ -1262,7 +1262,7 @@ function ModulationPanel(props) {
             })}
           </tbody></table>
           <div style={{ fontSize: 12, marginTop: 4, fontWeight: 700, color: m.ecart > 0 ? "#E65100" : m.ecart < 0 ? "#1565C0" : "#2E7D32" }}>
-            Fin de contrat prévue : {tot} h au planning pour {m.totL} h à faire → {m.ecart > 0 ? "+" + m.ecart + " h supplémentaires à payer" : m.ecart < 0 ? m.ecart + " h : payées en trop (ou à placer au planning)" : "pile les heures du contrat"}
+            Fin de contrat prévue : {tot} h au planning pour {m.totL} h à faire → {m.ecart > 0 ? "+" + m.ecart + " h en plus à payer (heures complémentaires si le contrat est à moins de 35 h par semaine, majorées d'au moins 10 % : à confirmer par Endrix)" : m.ecart < 0 ? m.ecart + " h : payées en trop (ou à placer au planning)" : "pile les heures du contrat"}
             {m.ecart < 0 && Number(x.e.taux) > 0 ? " (≈ " + Math.round(-m.ecart * Number(x.e.taux)) + " € brut)" : ""}
           </div>
         </div>;
@@ -1295,7 +1295,8 @@ function AssistanteRH(props) {
     if (e.debut && e.debut > today && e.debut <= in21) add(1, "Contrats", nom + " : démarre le " + e.debut + ". La DPAE doit être faite avant le premier jour de travail.");
     p27Modul(e, shifts, today, punchesA).forEach(function (m) {
       if (m.av.fin < today) return;
-      if (m.ecart >= 10) add(1, "Modulation", nom + " : le planning prévoit " + m.ecart + " h de plus que le contrat (" + m.totL + " h). Ce seront des heures supplémentaires à payer, ou retire des heures au planning.");
+      if (m.ecart >= 10) add(1, "Modulation", nom + " : le planning prévoit " + m.ecart + " h de plus que le contrat (" + m.totL + " h). Ces heures en plus seront à payer (heures complémentaires majorées si le contrat est à moins de 35 h par semaine) : retire des heures au planning ou prévois un avenant.");
+      if (m.ecart > 0.1 * m.totL && m.ecart >= 10 && Number(m.av.hs) < 35) add(2, "Modulation", nom + " : l'écart (" + m.ecart + " h) dépasse 10 % des " + m.totL + " h du contrat. La limite légale des heures complémentaires est en principe de 10 % (jusqu'à un tiers si un accord le prévoit) : avenant ou accord à prévoir avec Endrix.");
       if (m.ecart <= -10) add(1, "Modulation", nom + " : il manque " + (-m.ecart) + " h au planning pour atteindre les " + m.totL + " h du contrat (heures payées en trop sinon). Ajoute des heures aux périodes chargées.");
     });
     var ct = p27Contract(e, today > (e.debut || "") ? today : (e.debut || today));
