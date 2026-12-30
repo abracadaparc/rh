@@ -2143,7 +2143,7 @@ function getSlotKey(ds, dayType, isWeekend) {
   return "we";
 }
 
-function calcDayCost(level, slotKey, taux=12.02) {
+function calcDayCost(level, slotKey, taux=P27_SMIC) {
   if (!level || !slotKey) return 0;
   const slots = LEVELS[level][slotKey] || [];
   return slots.reduce((s,p) => s + p.h, 0) * taux * CHARGES_PAT;
@@ -2718,7 +2718,7 @@ function CalendrierTab({ dayLevels, setDayLevels }) {
 function EquipeTab({ team, setTeam }) {
   const [editId, setEditId] = useState(null);
   const [showForm, setShowForm] = useState(false);
-  const blank = { nom:"", prenom:"", color:"#2E7D32", type:"saisonnier", contrat:"CDD Saisonnier Modulable", debut:"2027-03-31", fin:"2027-11-07", heures_mois:104, taux:12.02, disponibilite:"", ecole_periodes:[], poste:"Polyvalent", actif:true, note:"", ss:"", ddn:"", lieu_naissance:"", nationalite:"Française", adresse:"", cp_ville:"", tel:"", email:"", iban:"", bic:"", urgence_nom:"", urgence_tel:"", urgence_lien:"", cp_ajustement:0, poei_debut:"", poei_fin:"", poei_organisme:"" };
+  const blank = { nom:"", prenom:"", color:"#2E7D32", type:"saisonnier", contrat:"CDD Saisonnier Modulable", debut:"2027-03-31", fin:"2027-11-07", heures_mois:104, taux:P27_SMIC, disponibilite:"", ecole_periodes:[], poste:"Polyvalent", actif:true, note:"", ss:"", ddn:"", lieu_naissance:"", nationalite:"Française", adresse:"", cp_ville:"", tel:"", email:"", iban:"", bic:"", urgence_nom:"", urgence_tel:"", urgence_lien:"", cp_ajustement:0, poei_debut:"", poei_fin:"", poei_organisme:"" };
   const [form, setForm] = useState(blank);
   const f = k => e => setForm(p => ({ ...p, [k]: e.target.value }));
 
@@ -3403,7 +3403,7 @@ function RecapECTab({ team, shifts }) {
       const brutMois = Math.round(matrix.reduce((s,r) => {
         const mh = r.months[i] || 0;
         const empRef2 = TEAM_INIT.find(e => e.id === r.emp.id || e.nom === r.emp.nom) || r.emp;
-        const taux = parseFloat(r.emp.taux) || parseFloat(empRef2.taux) || 12.02;
+        const taux = parseFloat(r.emp.taux) || parseFloat(empRef2.taux) || P27_SMIC;
         return s + mh * taux;
       }, 0));
       const charged = Math.round(brutMois * CHARGES_PAT);
@@ -3412,7 +3412,7 @@ function RecapECTab({ team, shifts }) {
 
     const totalBrut = Math.round(matrix.reduce((s,r) => {
       const empRef3 = TEAM_INIT.find(e => e.id === r.emp.id || e.nom === r.emp.nom) || r.emp;
-      const taux = parseFloat(r.emp.taux) || parseFloat(empRef3.taux) || 12.02;
+      const taux = parseFloat(r.emp.taux) || parseFloat(empRef3.taux) || P27_SMIC;
       return s + r.total * taux;
     }, 0));
     const totalCharged = Math.round(totalBrut * CHARGES_PAT);
@@ -3621,7 +3621,7 @@ ___________________________    ___________________________`
     const prenomSal = cddPrenom.trim() || (emp ? emp.prenom : "[PRÉNOM]");
     const nf = `${nomSal.toUpperCase()} ${prenomSal}`;
     const poste = emp?.poste || "[POSTE]";
-    const taux = emp?.taux || 12.02;
+    const taux = emp?.taux || P27_SMIC;
     const hMois = cddHeures || emp?.heures_mois || "[HEURES]";
     const debutD = cddDebut ? new Date(cddDebut+"T12:00").toLocaleDateString("fr-FR",{day:"2-digit",month:"long",year:"numeric"}) : emp?.debut ? new Date(emp.debut+"T12:00").toLocaleDateString("fr-FR",{day:"2-digit",month:"long",year:"numeric"}) : "[DATE DÉBUT]";
     const finD   = cddFin   ? new Date(cddFin+"T12:00").toLocaleDateString("fr-FR",{day:"2-digit",month:"long",year:"numeric"}) : emp?.fin   ? new Date(emp.fin+"T12:00").toLocaleDateString("fr-FR",{day:"2-digit",month:"long",year:"numeric"}) : "[DATE FIN]";
@@ -9572,7 +9572,7 @@ window.abrImport2026 = function (setTeam, setShifts, done) {
 
 
 // ═══ Assistante RH : alertes automatiques + liste 2027 ═══
-var P27_SMIC = 12.51; // depuis le 1er décembre 2026
+var P27_SMIC = 12.51; // depuis le 1er décembre 2026 ; 31/12/2026 : sert aussi de taux par défaut partout (avant : 12,02 €, sous le SMIC)
 var ALERTES_INIT27 = [
   { id: "b1", type: "rh", done: false, titre: "Avenant du contrat de février : heures à confirmer", detail: "À faire signer avant la reprise. Confirmer avec Endrix le type de contrat, la modulation et le délai de prévenance.", echeance: "2027-01-25" },
   { id: "b2", type: "legal", done: false, titre: "Vérifier avec Endrix que tous les contrats 2027 respectent le SMIC à 12,51 €/h", detail: "Le SMIC est passé de 12,31 € à 12,51 € le 1er décembre 2026. L'assistante signale aussi les taux inférieurs.", echeance: "2027-01-31" },
