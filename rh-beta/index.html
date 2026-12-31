@@ -8455,6 +8455,9 @@ function p27Hours(deb, fin){
 const P27_POSTES = ["Polyvalent","Snack","Billetterie","Anniversaires","Animation","Prospection","Communication"];
 const P27_MONTHS = ["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const P27_OPEN = "08:30", P27_CLOSE = "18:00"; // fenêtre de travail autorisée
+// 31/12/2026 : samedi soir (deux séances d'escape game à 18h et 19h30, anniversaire jusqu'à 21h, rangement). Départ proposé à 21h30, à valider par la gérante.
+const P27_CLOSE_SAM = "21:30";
+function p27Close(ds){ return ds && new Date(ds+"T12:00:00").getDay() === 6 ? P27_CLOSE_SAM : P27_CLOSE; }
 const P27_WD = ["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"];
 
 function p27Pad(n){ return String(n).padStart(2,"0"); }
@@ -9168,14 +9171,14 @@ function AlertSection(props) {
     byDay[ds] = (byDay[ds] || 0) + 1;
   });
   var out = [];
-  var oMin = p27Min(P27_OPEN), cMin = p27Min(P27_CLOSE);
+  var oMin = p27Min(P27_OPEN);
   Object.keys(byEmp).forEach(function (eid) {
     var days = byEmp[eid], emp = team.find(function (x) { return x.id === eid; });
     var weeks = {}, weekDays = {};
     Object.keys(days).sort().forEach(function (ds) {
       var sh = days[ds], a = p27Min(sh.deb), b = p27Min(sh.fin), h = Number(sh.h) || 0;
       if (a !== null && a < oMin) out.push({ ds: ds, lvl: 2, txt: nameOf(eid) + " commence à " + sh.deb + " (avant " + P27_OPEN + ")." });
-      if (b !== null && b > cMin) out.push({ ds: ds, lvl: 2, txt: nameOf(eid) + " finit à " + sh.fin + " (après " + P27_CLOSE + ")." });
+      if (b !== null && b > p27Min(p27Close(ds))) out.push({ ds: ds, lvl: 2, txt: nameOf(eid) + " finit à " + sh.fin + " (après " + p27Close(ds) + ")." });
       if (h > 10) out.push({ ds: ds, lvl: 2, txt: nameOf(eid) + " : " + h + " h dans la journée (maximum 10 h)." });
       var nx = annShiftDate(ds, 1);
       if (days[nx] && b !== null && p27Min(days[nx].deb) !== null) {
@@ -9229,7 +9232,7 @@ function AlertSection(props) {
       <div style={{ fontSize: 13, fontWeight: 800, color: out.length ? "#E65100" : "#2E7D32", marginBottom: 6 }}>
         🔔 Contrôles {year} : {out.length ? out.length + " point(s) à regarder" : "tout est conforme"}
       </div>
-      <div style={{ fontSize: 11, color: "#757575", marginBottom: 6 }}>Horaires entre {P27_OPEN} et {P27_CLOSE}, 11 h de repos, 10 h par jour, 48 h par semaine, heures du contrat, jours vides des 4 prochaines semaines. À faire valider par Endrix.</div>
+      <div style={{ fontSize: 11, color: "#757575", marginBottom: 6 }}>Horaires entre {P27_OPEN} et {P27_CLOSE} ({P27_CLOSE_SAM} le samedi), 11 h de repos, 10 h par jour, 48 h par semaine, heures du contrat, jours vides des 4 prochaines semaines. À faire valider par Endrix.</div>
       {shown.map(function (a, i) {
         return <div key={i} style={{ fontSize: 12, padding: "3px 0", borderTop: i ? "1px solid #FFE0B2" : "none", color: a.lvl === 2 ? "#B71C1C" : "#6D4C41" }}>{a.lvl === 2 ? "🔴" : "🟠"} {annLabel(a.ds)} : {a.txt}</div>;
       })}
