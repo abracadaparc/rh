@@ -20,3 +20,12 @@ Copie isolée de l'outil RH (la production `../index.html` n'est jamais modifié
 
 - Fiches, planning de départ et numéros de téléphone retirés du code.
 - Le compte tablette lit seulement `abr27_equipe_tablette_v1` (prénom, couleur, dates), mis à jour quand la gérante ouvre l'espace gestion.
+
+## Calculs du 01/01/2027
+
+- Un seul calcul des congés : au prorata du contrat, décompte en jours ouvrables jusqu'à la reprise.
+- Modulation : congés payés et maladie neutralisés, heures au-delà de 42 h par semaine à part, solde avec majorations.
+- Contrats à heures fixes : heures complémentaires et supplémentaires, semaine par semaine.
+- Les heures suivent le contrat signé (« Contrats et avenants »), pas la fiche.
+- Dossier Excel et fichier CSV : mêmes heures, pointages compris.
+- À confirmer par le cabinet comptable : liste dans l'onglet Notes / Alertes.

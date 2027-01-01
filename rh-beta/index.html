@@ -3340,14 +3340,14 @@ function RecapECTab({ team, shifts }) {
     const sep2 = "─".repeat(64);
 
     lines.push(sep);
-    lines.push("DOSSIER PRÉVISIONNEL MASSE SALARIALE — SAISON 2026");
+    lines.push("DOSSIER PRÉVISIONNEL MASSE SALARIALE — SAISON " + YEAR);
     lines.push("AbracadaParc — SIREN 979 489 929 — APE 9321Z");
     lines.push("PLACE HYACINTHE DRUJON, 95190 GOUSSAINVILLE");
     lines.push("Convention collective IDCC 1790 — Espaces de loisirs");
     lines.push(`Établi le ${today} par Vanessa Schweitzer, Gérante`);
     lines.push(sep);
     lines.push("");
-    lines.push("1. ÉQUIPE ET CONTRATS — SAISON 2026");
+    lines.push("1. ÉQUIPE ET CONTRATS — SAISON " + YEAR);
     lines.push(sep2);
 
     activeTeam.forEach((emp, idx) => {
@@ -3420,25 +3420,10 @@ function RecapECTab({ team, shifts }) {
     lines.push(`  ${"TOTAL SAISON".padEnd(12)} : ${String(grandTotal+"h").padStart(7)} — brut ${String(totalBrut.toLocaleString("fr")+"€").padStart(8)} — chargé ~${String(totalCharged.toLocaleString("fr")+"€").padStart(9)}`);
     lines.push("");
 
-    lines.push("4. POINTS D'ATTENTION & RECOMMANDATIONS");
+    lines.push("4. POINTS D'ATTENTION");
     lines.push(sep2);
-    lines.push(`    Formation préalable à l'embauche : réduction significative du coût employeur.`);
-    lines.push(`  ▸ t1 ((apprenti) 3e année, 20 ans) : exonération quasi-totale charges patronales.`);
-    lines.push(`    Taux légal min. : 67% SMIC = ~7,96 €/h → brut ~1 207 €/mois.`);
-    lines.push(`    Vérifier si la convention IDCC 1790 fixe un taux supérieur avec le CFA.`);
-    lines.push(`  ▸ t3 : solde de tout compte et CP à provisionner avant le 21 juin 2026.`);
-    lines.push(`  ▸ 1er mai : seul jour férié majoré à 100% en IDCC 1790.`);
-    lines.push(`  ▸ Heures modulables CDD : veiller à remettre le planning 3 semaines à l'avance`);
-    lines.push(`    (t2 septembre+, t6, t5, Nouveau C).`);
-    lines.push("");
-
-    lines.push("5. PÉRIODE DE FERMETURE (nov. 2026 – mars 2027)");
-    lines.push(sep2);
-    lines.push(`  Seul t1 reste en poste (contrat apprentissage jusqu'au 31/08/2026 — à renouveler).`);
-    lines.push(`  NB : Si t1 passe en LP 2e année ou Licence professionnelle nouvelle saison :`);
-    lines.push(`       taux passerait à 80–85% SMIC selon âge/année → prévoir la revalorisation.`);
-    lines.push(`  Charges fixes mensuelles minimum estimées hors saison : ~14 410 €/mois`);
-    lines.push(`    (prêt 8 202,66 € + t1 ~1 207 € + frais fixes ~5 000 €)`);
+    lines.push("  ▸ Prévision maximale : chaque salarié est compté présent tous les jours d'ouverture de son contrat. Ce n'est pas le planning réel.");
+    lines.push("  ▸ 1er mai : seul jour férié majoré à 100 %.");
     lines.push("");
 
     lines.push(sep);
@@ -3453,7 +3438,7 @@ function RecapECTab({ team, shifts }) {
     const blob = new Blob([generated], { type:"text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    a.href = url; a.download = `AbracadaParc_Previsionnel_MS_2026.txt`; a.click();
+    a.href = url; a.download = `AbracadaParc_Previsionnel_MS.txt`; a.click();
     URL.revokeObjectURL(url);
   };
 
@@ -3462,7 +3447,7 @@ function RecapECTab({ team, shifts }) {
       <div style={{ ...S.card, marginBottom:18, background:"#E8F5E9", border:"1px solid #A5D6A7" }}>
         <div style={{ fontSize:13, color:"#2E7D32", lineHeight:1.9 }}>
           📤 Ce document regroupe <strong>tout ce dont votre expert-comptable a besoin</strong> :<br/>
-          structure d'activité · obligations financières · contrats de l'équipe · prévisionnel heures × mois · coûts chargés · recommandations (POEI, t1, t3, 1er mai).<br/>
+          structure d'activité · obligations financières · contrats de l'équipe · prévisionnel heures × mois · coûts chargés.<br/>
           Générez-le puis envoyez le fichier .txt directement à votre cabinet.
         </div>
       </div>
@@ -3486,8 +3471,8 @@ function RecapECTab({ team, shifts }) {
         <div style={{ fontSize:14, fontWeight:700, color:"#0D47A1", marginBottom:8 }}>📅 Export planning mensuel (affichage parc)</div>
         <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
           {[4,5,6,7,8,9,10].map(m => (
-            <button key={m} onClick={()=>exportPDFMois(team,shifts,2026,m)} style={{ ...S.btn, background:"#E3F2FD", color:"#0D47A1", border:"1px solid #90CAF9", padding:"7px 12px", fontSize:11 }}>
-              🗓 {["","","","","Avr","Mai","Juin","Juil","Août","Sep","Oct","Nov","Déc"][m]} 2026
+            <button key={m} onClick={()=>exportPDFMois(team,shifts,Math.max(2027,new Date().getFullYear()),m)} style={{ ...S.btn, background:"#E3F2FD", color:"#0D47A1", border:"1px solid #90CAF9", padding:"7px 12px", fontSize:11 }}>
+              🗓 {["","","","","Avr","Mai","Juin","Juil","Août","Sep","Oct","Nov","Déc"][m]} {Math.max(2027,new Date().getFullYear())}
             </button>
           ))}
         </div>
@@ -4921,32 +4906,10 @@ function fbOn(path, cb) {
 // CP CALCULATIONS
 // ═══════════════════════════════════════════════════════════
 
-function calcCP(emp, shifts, season) {
-  const start = emp.debut || season.start; // CP : on compte depuis l'entrée réelle, pas depuis le début de saison
-  const end   = emp.fin || season.end;
-  // ⚠️ CP légaux : acquis seulement après le mois TERMINÉ, pas sur les mois futurs
-  const today = new Date();
-  const _pm = new Date(today.getFullYear(), today.getMonth() - 1, 1); const lastCompletedMonth = (emp.fin && emp.fin < `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,"0")}-01`) ? emp.fin.slice(0,7) : `${_pm.getFullYear()}-${String(_pm.getMonth()+1).padStart(2,"0")}`;
-  // today.getMonth() = mois actuel (0-based) → mois précédent = getMonth() sans +1
-
-  const months = new Set();
-  let pris = 0;
-  Object.entries(shifts).forEach(([k, sh]) => {
-    if (!k.startsWith(emp.id+"_")) return;
-    const ds = k.replace(emp.id+"_","");
-    if (ds < start || ds > end) return;
-    const monthKey = ds.slice(0,7);
-    // Compter seulement les mois TERMINÉS (pas le mois en cours ni futurs)
-    if (monthKey <= lastCompletedMonth) {
-      if (sh.type === "travail" || sh.type === "ecole") months.add(monthKey);
-    }
-    if (sh.type === "conges") pris++;
-  });
-  const acquis = Math.round((months.size * 2.5 + Number(emp.cp_acquis_initial || 0)) * 10) / 10;
-  const ajustement = Number(emp.cp_ajustement || 0);
-  const total_pris = pris + ajustement;
-  const restants = Math.round((acquis - total_pris) * 10) / 10;
-  return { acquis, pris: total_pris, restants, pris_reel: pris, ajustement, deficit: restants < 0 };
+// 01/01/2027 : un seul calcul des congés pour tous les écrans (avant : deux calculs, avec 2,5 jours pour un seul jour travaillé).
+function calcCP(emp, shifts) {
+  const c = p27CP(emp, shifts, fmtLocal(new Date()));
+  return { acquis: c.acquis, pris: c.pris, restants: c.restants, pris_reel: c.pris_reel, ajustement: Number(emp.cp_ajustement || 0), deficit: c.restants < 0 };
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -5028,24 +4991,16 @@ function calcMonthAlerts(team, shifts, year, month) {
     //         (prorata avec gestion avenants[]). Alerter seulement si vraie marge dépassée.
     // ────────────────────────────────────────────────────────────────────────────
     const nom = emp.prenom||emp.nom;
+    if (!emp.debut || !emp.fin) return;
     let cpRestants = 0;
     try {
       const cp = calcCP(emp, shifts, {start: SEASON_START, end: SEASON_END});
       cpRestants = cp.restants || 0;
     } catch(e) { /* fallback : 0 */ }
 
-    // Helper : heures contractuelles d'un jour donné, avec gestion avenants
-    const hContractuelJour = (emp, ds) => {
-      if (ds < emp.debut || ds > emp.fin) return 0;
-      let hMois = parseFloat(emp.heures_mois) || 0;
-      if (Array.isArray(emp.avenants)) {
-        for (const av of emp.avenants) {
-          if (ds >= av.date_effet) hMois = parseFloat(av.heures_mois_apres) || hMois;
-          else hMois = parseFloat(av.heures_mois_avant) || hMois;
-        }
-      }
-      return hMois / 30; // mensualisation 30j
-    };
+    // 01/01/2027 : heures du contrat signé en vigueur ce jour-là (avant : avenants ignorés, mois de 30 jours).
+    const hContractuelJour = (emp, ds) => (ds < emp.debut || ds > emp.fin) ? 0 : p27HS(emp, ds) / 7;
+    const absJours = p27Absences(emp, shifts);
 
     // Cumul réalisé depuis début contrat jusqu'à fin du mois en cours
     let workedSeason = 0;
@@ -5065,13 +5020,8 @@ function calcMonthAlerts(team, shifts, year, month) {
           contractCumul += hContractuelJour(emp, ds);
           const sh = shifts[`${emp.id}_${ds}`];
           if (sh) {
-            if (sh.type === "travail") workedSeason += parseFloat(sh.h) || 0;
-            else if (sh.type === "ecole") workedSeason += parseFloat(sh.h) || 0;
-            else if (sh.type === "conges") {
-              // Règle B : valoriser CP à h_mois/21.67 (cohérent avec PATCH 3)
-              const hMois = parseFloat(emp.heures_mois) || 0;
-              workedSeason += hMois > 0 ? Math.round((hMois/21.67)*100)/100 : (parseFloat(sh.h)||0);
-            }
+            workedSeason += sh.type === "ecole" ? 7 : p27WorkH(sh);
+            if (absJours[ds] && (sh.type === "conges" || sh.type === "malade")) workedSeason += absJours[ds].h;
           }
         }
       }
@@ -5264,6 +5214,8 @@ const STATUTS = {
 function shH(sh) {
   if (!sh) return 0;
   if (sh.type === "travail")    return sh.h || 0;
+  if (sh.type === "retard")     return p27WorkH(sh); // 01/01/2027 : la journée compte, moins le retard
+  if (sh.type === "conges")     return sh.h || 0;    // 01/01/2027 : congé payé = pas de manque d'heures
   if (sh.type === "ecole")      return 7.0;  // ✅ école = 7h, salaire maintenu
   if (sh.type === "soir")       return sh.h || 7.0; // créneau soir
   if (sh.type === "absent_inj") return 0;    // ❌ absent injustifié = 0h, déduit
@@ -5280,41 +5232,14 @@ function ShiftModal({emp,date,shift,shifts,onSave,onClose}) {
 
   // ═════════════════════════════════════════════════════════════
   // CP heures : calcul dynamique selon IDCC 1790 (maintien de salaire)
-  // 1. Si un shift "travail" existait déjà ce jour → on prend ses heures (le shift initial)
-  // 2. Sinon → moyenne des heures travaillées sur les 4 dernières semaines (jours travaillés uniquement)
-  // 3. Sinon → fallback heures_mois / 21.67 (jours ouvrés moyens du mois)
   // ═════════════════════════════════════════════════════════════
-  const computeCpHDefault = () => {
-    // Cas 1 : un shift travail était initialement planifié ce jour
-    if (shift?.type === "travail" && shift?.h > 0) return shift.h;
-    // Cas 2 : moyenne 4 semaines (jours travaillés uniquement)
-    if (shifts) {
-      const ref = new Date(date + "T12:00");
-      const minMs = ref.getTime() - 28 * 86400000;
-      let totalH = 0, daysCount = 0;
-      Object.keys(shifts).forEach(k => {
-        if (!k.startsWith(emp.id + "_")) return;
-        const ds = k.slice(emp.id.length + 1);
-        const sh = shifts[k];
-        if (sh?.type !== "travail" || !sh?.h) return;
-        const t = new Date(ds + "T12:00").getTime();
-        if (t < minMs || t >= ref.getTime()) return;
-        totalH += sh.h;
-        daysCount++;
-      });
-      if (daysCount > 0) return Math.round((totalH / daysCount) * 10) / 10;
-    }
-    // Cas 3 : fallback contractuel
-    return Math.round(((parseFloat(emp.heures_mois) || 0) / 21.67 || 7) * 10) / 10;
-  };
+  // 01/01/2027 : même valeur que le dossier de paie (avant : une moyenne affichée ici, une autre valeur exportée).
+  const computeCpHDefault = () => Math.round((p27HS(emp, date) / 5 || 7) * 100) / 100;
   const defaultCpH = computeCpHDefault();
   // Mémo : explication de la source du calcul affichée à l'utilisateur
-  const cpHSource =
-    (shift?.type === "travail" && shift?.h > 0) ? `shift ${shift.h}h initialement planifié`
-    : (defaultCpH !== Math.round(((parseFloat(emp.heures_mois)||0)/21.67 || 7) * 10) / 10) ? "moyenne 4 dernières semaines travaillées"
-    : "fallback : heures_mois / 21,67";
+  const cpHSource = "un cinquième de la semaine du contrat";
   const [cpH,setCpH] = useState(shift?.type==="conges" ? (parseFloat(shift?.h)||defaultCpH) : defaultCpH);
-  const calcH=(d,f)=>{const[dh,dm]=[...d.split(":").map(Number)],[fh,fm]=[...f.split(":").map(Number)];const tot=fh*60+fm-(dh*60+dm);return tot<=0?0:Math.round((tot-30)/60*100)/100;};
+  const calcH=p27Hours; // 01/01/2027 : 30 min retirées seulement dès 6 h de présence (avant : même sur 3 h)
   const h=calcH(deb,fin); const is1Mai=String(date).slice(5)==="05-01";
   return (
     <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.55)",zIndex:9999,display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
@@ -5336,7 +5261,7 @@ function ShiftModal({emp,date,shift,shifts,onSave,onClose}) {
             <div><label style={S.lbl}>Fin</label><input type="time" value={fin} onChange={e=>setFin(e.target.value)} style={S.inp}/></div>
           </div>
           <div style={{background:"#E8F5E9",borderRadius:8,padding:"7px 12px",textAlign:"center",fontSize:12,color:"#1B5E20",marginBottom:8}}>
-            <strong>{Math.max(0,h).toFixed(2)}h</strong> (−30min pause) · <strong>{(Math.max(0,h)*(parseFloat(emp.taux)||0)*(is1Mai?2:1)).toFixed(2)}€ brut</strong>{is1Mai&&<span style={{color:"#E53935"}}> ×2</span>}
+            <strong>{Math.max(0,h).toFixed(2)}h</strong> {p27Min(fin)-p27Min(deb)>=360?"(−30min pause)":"(sans pause)"} · <strong>{(Math.max(0,h)*(parseFloat(emp.taux)||0)*(is1Mai?2:1)).toFixed(2)}€ brut</strong>{is1Mai&&<span style={{color:"#E53935"}}> ×2</span>}
           </div>
         </>)}
         {type==="conges"&&(<>
@@ -5705,8 +5630,8 @@ function exportPaieColored(month, year, employees, planning) {
 
   var MOIS_NOMS = ["","Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
   var JOURS_FR = ["Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi","Dimanche"];
-  var FERIES_2026 = ["2027-01-01","2027-03-29","2027-05-01","2027-05-06","2027-05-08","2027-05-17","2027-07-14","2027-08-15","2027-11-01","2027-11-11","2027-12-25","2026-01-01","2026-04-06","2026-05-01","2026-05-08","2026-05-14","2026-05-25","2026-07-14","2026-08-15","2026-11-01","2026-11-11","2026-12-25"];
-  var FERIES_MAJORES = ["2026-05-01","2027-05-01"];
+  var FERIES_2026 = joursFeries(year);
+  var FERIES_MAJORES = [year + "-05-01"];
 
   // ── Palette (codes hex sans préfixe FF) ──
   var COL = {
@@ -5768,7 +5693,8 @@ function exportPaieColored(month, year, employees, planning) {
   // ── Préparation données ──
   var days = new Date(year, month, 0).getDate();
   var ymStr = year + "-" + pad2(month);
-  var team = employees.filter(function(e){ return e.actif; });
+  // 01/01/2027 : un salarié parti dans le mois reste dans le dossier, et les heures suivent le contrat signé.
+  var team = p27Equipe(employees.filter(function(e){ return !e.hist26 && (!e.debut || e.debut <= ymStr + "-" + pad2(days)) && (!e.fin || e.fin >= ymStr + "-01"); }), ymStr + "-15");
 
   var shiftsMois = {};
   team.forEach(function(emp) {
@@ -5780,44 +5706,10 @@ function exportPaieColored(month, year, employees, planning) {
     }
   });
 
-  // ── Règle MODE pour CP ──
-  function modeHeuresJourSemaine(empId, pyWeekday) {
-    var heures = [];
-    Object.keys(shiftsMois[empId] || {}).forEach(function(ds) {
-      var sh = shiftsMois[empId][ds];
-      if (sh.type === "travail" || sh.type === "ecole") {
-        var d = new Date(ds + "T00:00:00");
-        var pw = (d.getDay() + 6) % 7;
-        if (pw === pyWeekday) {
-          var h = parseFloat(sh.h) || 0;
-          if (h > 0) heures.push(Math.round(h * 4) / 4);
-        }
-      }
-    });
-    if (heures.length === 0) return null;
-    var counts = {};
-    heures.forEach(function(h) { counts[h] = (counts[h] || 0) + 1; });
-    var maxCount = 0, mode = null;
-    Object.keys(counts).forEach(function(v) {
-      var vNum = parseFloat(v), c = counts[v];
-      if (c > maxCount || (c === maxCount && vNum > mode)) { maxCount = c; mode = vNum; }
-    });
-    return mode;
-  }
-  function cpHours(sh, empId, jourDate) {
-    // PATCH 3 (26/06/2026) — RÈGLE B figée : mensualisation H_mois / 21,67
-    // Avant ce fix : règle MODE (heures les + fréquentes le même jour de semaine)
-    //   → produisait des CP à 3h ou 10,5h selon les outliers (juin t2 57,5h CP).
-    // Maintenant : 1 CP = H_contrat_mensuel / 21,67 jours ouvrés moyens
-    //   → t2 121,33h/mois = 5,6h/CP fixe. Stable, prévisible, légalement défendable.
-    //   → Évite les heures sup involontaires liées aux CP surévalués.
-    var emp = team.find(function(e) { return e.id === empId; });
-    if (emp) {
-      var hMois = parseFloat(emp.heures_mois) || 0;
-      if (hMois > 0) return Math.round((hMois / 21.67) * 100) / 100;
-    }
-    // Fallback : si emp introuvable ou h_mois=0, garder l'heure saisie sur le shift
-    return parseFloat(sh.h) || 0;
+  function cpHours(sh, empId, jourDate) { // même valeur que le compteur et le fichier CSV
+    var emp = team.find(function(e) { return e.id === empId; }), ds = jourDate.getFullYear() + "-" + pad2(jourDate.getMonth() + 1) + "-" + pad2(jourDate.getDate());
+    var a = emp && p27Absences(emp, planning)[ds];
+    return a ? Math.round(a.h * 100) / 100 : parseFloat(sh.h) || 0;
   }
 
   // ── Création workbook + onglet Synthèse (placeholder, rempli plus tard) ──
@@ -5971,17 +5863,19 @@ function exportPaieColored(month, year, employees, planning) {
           detail = (deb && fin) ? (deb + "–" + fin) : "";
           note = sh.note || "";
 
-          if (sh.type === "travail") {
+          if (p27Presence(sh)) {
+            h = p27WorkH(sh);
+            if (sh.type === "retard") note = (note ? note + " · " : "") + "retard de " + (Number(sh.hRetard) || 0) + " h retiré";
             total_h_travail += h; nb_travail_j++;
             if (ferie) nb_ferie_travaille++;
           } else if (sh.type === "conges") {
             var hCp = cpHours(sh, emp.id, d);
             h = hCp; total_h_cp += hCp; nb_cp_j++;
           } else if (sh.type === "repos") nb_repos_j++;
-          else if (sh.type === "ecole") { total_h_ecole += h; nb_ecole_j++; }
+          else if (sh.type === "ecole") { h = h || 7; total_h_ecole += h; nb_ecole_j++; }
           else if (sh.type === "poei") { total_h_poei += h; nb_poei_j++; h = 0; }
-          else if (sh.type === "absent_inj" || sh.type === "absent") { total_h_absent += h; nb_absent_j++; h = 0; }
-          else if (sh.type === "malade") { total_h_malade += h; nb_malade_j++; }
+          else if (sh.type === "absent_inj" || sh.type === "absent") { total_h_absent += cpHours(sh, emp.id, d); nb_absent_j++; h = 0; }
+          else if (sh.type === "malade") { h = cpHours(sh, emp.id, d); total_h_malade += h; nb_malade_j++; }
         }
 
         var ferieLabel = ferieMajore ? "🟠 Férié 1er mai (majoré)" : (ferie ? "🟠 Férié" : "");
@@ -6039,7 +5933,9 @@ function exportPaieColored(month, year, employees, planning) {
       modRow.getCell(1).value = "Modulation (écart)";
       modRow.getCell(1).font = { name: "Calibri", size: 10, italic: true, color: { argb: "FF705500" } };
       modRow.getCell(1).alignment = { horizontal: "right", vertical: "middle" };
-      var modFormula = "D" + (currentRow - 1) + "-B7";
+      // 01/01/2027 : une semaine coupée par le mois ou par le contrat se compare à sa part de semaine (avant : à la semaine entière).
+      var nbJ = sem.jours.filter(function(d) { var x = d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); return (!emp.debut || x >= emp.debut) && (!emp.fin || x <= emp.fin); }).length;
+      var modFormula = "D" + (currentRow - 1) + "-B7*" + nbJ + "/7";
       modRow.getCell(4).value = { formula: modFormula };
       modRow.getCell(4).numFmt = '+0.00;-0.00;0.00';
       modRow.getCell(4).font = { name: "Calibri", size: 10, italic: true, bold: true };
@@ -6082,7 +5978,7 @@ function exportPaieColored(month, year, employees, planning) {
       ["Heures travaillées (réelles)",       Math.round(total_h_travail * 100) / 100, COL.TRAVAILLE],
       ["Heures formation/école payées",      Math.round(total_h_ecole   * 100) / 100, COL.ECOLE],
       ["Heures CP pris (à payer)",           Math.round(total_h_cp      * 100) / 100, COL.CP],
-      ["Heures maladie",                     Math.round(total_h_malade  * 100) / 100, COL.MALADIE],
+      ["Heures maladie (maintien à calculer par le cabinet)", Math.round(total_h_malade  * 100) / 100, COL.MALADIE],
       ["Heures POEI (NON payées par AbracadaParc)", Math.round(total_h_poei * 100) / 100, COL.POEI],
       ["Heures absences (NON payées)",       Math.round(total_h_absent  * 100) / 100, COL.ABSENCE]
     ];
@@ -6111,8 +6007,8 @@ function exportPaieColored(month, year, employees, planning) {
     totRem.getCell(1).value = "═ TOTAL HEURES À RÉMUNÉRER ═";
     totRem.getCell(1).font = { name: "Calibri", size: 12, bold: true };
     totRem.getCell(1).alignment = { horizontal: "left", vertical: "middle" };
-    // travail + école + CP + maladie = 4 premières lignes du bloc
-    var fTotal = "D" + firstHoursRow + "+D" + (firstHoursRow + 1) + "+D" + (firstHoursRow + 2) + "+D" + (firstHoursRow + 3);
+    // travail + école + CP. 01/01/2027 : la maladie sort du total, l'employeur ne la paie qu'après un délai (convention IDCC 1790).
+    var fTotal = "D" + firstHoursRow + "+D" + (firstHoursRow + 1) + "+D" + (firstHoursRow + 2);
     totRem.getCell(4).value = { formula: fTotal };
     totRem.getCell(4).numFmt = '0.00';
     totRem.getCell(4).font = { name: "Calibri", size: 12, bold: true };
@@ -6123,6 +6019,17 @@ function exportPaieColored(month, year, employees, planning) {
     }
     totRem.height = 24;
     currentRow++;
+    // 01/01/2027 : ce que le contrat change dans ce total (lissage, heures en plus).
+    var modM = null, fx = p27Fixe(emp, planning, ymStr, {}, "9999-12-31"), plus = [];
+    p27Modul(emp, planning, "9999-12-31", {}).forEach(function(m) { m.months.forEach(function(q) { if (q.ym === ymStr) modM = q; }); });
+    if (modM) { plus.push(["Contrat modulable : heures lissées à payer ce mois", modM.lisse]); if (modM.sup42) plus.push(["Heures au-delà de 42 h, à payer en plus ce mois", modM.sup42]); }
+    [["Heures complémentaires à +10 %", fx.c10], ["Heures complémentaires à +25 %", fx.c25], ["Heures supplémentaires à +25 %", fx.s25], ["Heures supplémentaires à +50 %", fx.s50]].forEach(function(q) { if (q[1]) plus.push(["dont " + q[0].charAt(0).toLowerCase() + q[0].slice(1), Math.round(q[1] * 100) / 100]); });
+    plus.forEach(function(item) {
+      ws.mergeCells("A" + currentRow + ":C" + currentRow);
+      var rp = ws.getRow(currentRow); rp.getCell(1).value = item[0]; rp.getCell(4).value = item[1]; rp.getCell(4).numFmt = '0.00';
+      for (var cp = 1; cp <= 7; cp++) { rp.getCell(cp).font = { name: "Calibri", size: 11, bold: true }; setFill(rp.getCell(cp), COL.MOD_BAND); setBorders(rp.getCell(cp)); }
+      rp.height = 20; currentRow++;
+    });
     currentRow++; // ligne vide
 
     // ── Bloc jours ──
@@ -6262,8 +6169,8 @@ function exportPaieColored(month, year, employees, planning) {
     r.getCell(8).value  = s.h_malade;
     r.getCell(9).value  = s.h_poei;
     r.getCell(10).value = s.h_absent;
-    // TOTAL h à payer = travail + école + CP + maladie
-    r.getCell(11).value = { formula: "E" + rNum + "+F" + rNum + "+G" + rNum + "+H" + rNum };
+    // TOTAL h = travail + école + CP (la maladie est à part)
+    r.getCell(11).value = { formula: "E" + rNum + "+F" + rNum + "+G" + rNum };
     r.getCell(12).value = "→ " + s.sheet_name;
 
     for (var c = 1; c <= 12; c++) {
@@ -6320,7 +6227,7 @@ function exportPaieColored(month, year, employees, planning) {
   var legendItems = [
     ["✅ Heures travaillées",       "Heures effectives saisies dans le planning (pointage)", COL.TRAVAILLE],
     ["📘 Heures école/formation",   "Apprentissage : temps de formation = temps de travail (à payer)", COL.ECOLE],
-    ["🌴 Heures CP",                "Valorisées au MODE des heures travaillées le même jour de la semaine dans le mois", COL.CP],
+    ["🌴 Heures CP",                "Un jour = un cinquième de la semaine du contrat ; une semaine entière = la semaine du contrat", COL.CP],
     ["🏥 Heures maladie",           "Arrêt maladie déclaré", COL.MALADIE],
     ["📚 Heures POEI",              "Formation France Travail/AFDAS : NON payées par AbracadaParc (info uniquement)", COL.POEI],
     ["❌ Heures absences",          "Absences injustifiées : NON payées (déduites du salaire)", COL.ABSENCE],
@@ -6739,12 +6646,11 @@ function exportPaie(team, shifts, year, month) {
       if (ds<emp.debut||ds>emp.fin) continue;
       const sh=shifts[`${emp.id}_${ds}`];
       if (!sh) continue;
-      if (sh.type==="travail") { travailH+=sh.h||0; travailJ++; }
+      if (p27Presence(sh)) { travailH+=p27WorkH(sh); travailJ++; if (sh.type==="retard") retardH+=Number(sh.hRetard)||0; }
       else if (sh.type==="repos") reposJ++;
       else if (sh.type==="conges") congesJ++;
       else if (sh.type==="absent") absentJ++;
       else if (sh.type==="malade") maladeJ++;
-      else if (sh.type==="retard") retardH+=sh.hRetard||0;
     }
     const brut = Math.round(travailH * (parseFloat(emp.taux)||0) * 100)/100;
     const {acquis,pris,restants} = calcCP(emp,shifts,season);
@@ -6940,7 +6846,8 @@ function CPTab({team,shifts}) {
       <div style={{...S.card,marginBottom:18,background:"#FFF8E1",border:"1px solid #FFD54F"}}>
         <div style={{fontSize:12,color:"#E65100",lineHeight:1.8}}>
           📋 <strong>Règle légale :</strong> 2,5 jours ouvrables acquis par mois de travail effectif (Code du travail, art. L.3141-3)<br/>
-          ⚠️ <strong>t3 :</strong> contrat jusqu'au 21/06 — les CP restants doivent être posés avant la fin du contrat ou payés dans le solde de tout compte.
+          Un jour se compte du premier jour d'absence jusqu'à la reprise, samedi compris : une semaine complète retire 6 jours.<br/>
+          ⚠️ À la fin du contrat, les jours restants sont payés dans le solde de tout compte.
         </div>
       </div>
       <div style={{overflowX:"auto"}}>
@@ -6955,12 +6862,11 @@ function CPTab({team,shifts}) {
           <tbody>
             {activeTeam.map(emp=>{
               const {acquis,pris,restants}=calcCP(emp,shifts,season);
-              const months=new Set();
-              Object.entries(shifts).forEach(([k,sh])=>{if(k.startsWith(emp.id+"_")&&sh.type==="travail")months.add(k.replace(emp.id+"_","").slice(0,7));});
-              const status=restants===0?"ok":restants<3?"warn":"info";
+              const months={size:new Set(Object.keys(shifts).filter(k=>k.slice(0,-11)===emp.id&&p27Presence(shifts[k])).map(k=>k.slice(-10,-3))).size};
+              const status=restants===0?"ok":restants<0?"warn":"info";
               const statusColor=status==="ok"?"#1B5E20":status==="warn"?"#E65100":"#1565C0";
               const statusBg=status==="ok"?"#E8F5E9":status==="warn"?"#FFF8E1":"#E3F2FD";
-              const statusMsg=status==="ok"?"✅ Soldé":status==="warn"?`⚠️ À poser avant fin contrat`:`${restants}j à planifier`;
+              const statusMsg=status==="ok"?"✅ Soldé":status==="warn"?`⚠️ Trop de jours posés`:`${restants}j à planifier`;
               return (
                 <tr key={emp.id} style={{borderBottom:"1px solid #F1F8E9"}}>
                   <td style={{padding:"11px 12px"}}>
@@ -7141,8 +7047,8 @@ function PlanningEquipeTab({team,shifts,setShifts,calEvents={},setCalEvents=()=>
                   const contractDays = week.filter(d=>{const ds=fmtLocal(d);return ds>=emp.debut&&ds<=emp.fin&&getDayType(ds)!==null||ds>=emp.debut&&ds<=emp.fin}).length;
                   const openDays = week.filter(d=>{const ds=fmtLocal(d);return ds>=emp.debut&&ds<=emp.fin&&getDayType(ds)}).length;
                   if(openDays===0&&weekH(emp.id)===0) return null;
-                  // Theoretical hours = (heures_mois / 30) * contract days in week
-                  const dailyH = emp.heures_mois / 30;
+                  // Heures du contrat signé, au prorata des jours de contrat dans la semaine
+                  const dailyH = p27HS(emp, fmtLocal(week[0])>emp.debut?fmtLocal(week[0]):emp.debut) / 7;
                   const contractDaysInWeek = week.filter(d=>{const ds=fmtLocal(d);return ds>=emp.debut&&ds<=emp.fin;}).length;
                   const theo = dailyH * contractDaysInWeek;
                   const delta = weekH(emp.id) - theo;
@@ -7316,7 +7222,7 @@ function MonPlanningTab({emp,shifts,setShifts}) {
                 {(()=>{
                     const contractDaysInWeek = days.filter(d=>fmtLocal(d)>=emp.debut&&fmtLocal(d)<=emp.fin).length;
                     if(contractDaysInWeek===0) return null;
-                    const theoW = (emp.heures_mois/30)*contractDaysInWeek;
+                    const theoW = p27HS(emp, fmtLocal(wm)>emp.debut?fmtLocal(wm):emp.debut)/7*contractDaysInWeek;
                     const deltaW = wH - theoW;
                     const pos = deltaW>=0;
                     return wH>0?<span style={{fontSize:10,fontWeight:700,padding:"2px 7px",borderRadius:20,background:pos?"#E8F5E9":"#FFEBEE",color:pos?"#1B5E20":"#C62828"}}>{pos?"+":""}{deltaW.toFixed(1)}h</span>:null;
@@ -8447,10 +8353,10 @@ const P27_SLOTS = {
   S:{ic:"🌙",lab:"11h-18h (6,5 h)",h:6.5,deb:"11:00",fin:"18:00"}
 };
 function p27Min(t){ if(!t||t.indexOf(":")<0) return null; const a=t.split(":"); return Number(a[0])*60+Number(a[1]); }
-// heures travaillées = amplitude moins 30 min de pause si l'amplitude dépasse 6 h
+// heures travaillées = amplitude moins 30 min de pause dès 6 h (01/01/2027 : « dès 6 h » comme le pointage, et minutes exactes, plus d'arrondi au quart d'heure)
 function p27Hours(deb, fin){
   const a=p27Min(deb), b=p27Min(fin); if(a===null||b===null||b<=a) return 0;
-  const span=(b-a)/60; return Math.round((span>6?span-0.5:span)*4)/4;
+  const span=(b-a)/60; return Math.round((span>=6?span-0.5:span)*100)/100;
 }
 const P27_POSTES = ["Polyvalent","Snack","Billetterie","Anniversaires","Animation","Prospection","Communication"];
 const P27_MONTHS = ["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
@@ -8961,7 +8867,7 @@ window.abrOpenNotify = function (team, shifts, monday) {
 // Dossier paie simplifié : 1 mois, 1 bouton, vérifications avant envoi
 // ───────────────────────────────────────────────────────────────────────────
 function PaieSimple(props) {
-  var team = props.team, shifts = props.shifts;
+  var team = props.team, shifts = props.shifts, punchesP = useStorage(P27_PUNCH_KEY, {})[0] || {};
   var now = new Date();
   var prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   var _y = React.useState(prev.getFullYear()), year = _y[0], setYear = _y[1];
@@ -8979,7 +8885,7 @@ function PaieSimple(props) {
       var ds = k.slice(e.id.length + 1);
       if (ds < first || ds > last) return;
       var sh = shifts[k];
-      if (sh && sh.type === "travail") { n++; h += Number(sh.h) || 0; if (!sh.deb || !sh.fin || !(Number(sh.h) > 0)) noTime++; }
+      if (p27Presence(sh)) { n++; h += p27WorkH(sh); if (!sh.deb || !sh.fin || !(Number(sh.h) > 0)) noTime++; }
     });
     if (n === 0 && e.actif) alerts.push(nom + " : aucun horaire ce mois-ci (normal si absent)");
     if (noTime > 0) alerts.push(nom + " : " + noTime + " jour(s) sans horaires complets");
@@ -8998,7 +8904,7 @@ function PaieSimple(props) {
         <select value={year} onChange={function (e) { setYear(Number(e.target.value)); }} style={sel}>
           {[2026, 2027, 2028, 2029].map(function (y) { return <option key={y} value={y}>{y}</option>; })}
         </select>
-        <button onClick={function () { exportPaieColored(month, year, team, shifts); }}
+        <button onClick={function () { exportPaieColored(month, year, team, p27Fusion(team, shifts, punchesP, first.slice(0, 7), fmtLocal(new Date()))); }}
           style={{ background: "#2D7A8C", color: "#fff", border: "none", borderRadius: 10, padding: "10px 18px", fontSize: 14, fontWeight: 800, cursor: "pointer" }}>
           📥 Télécharger le dossier paie {NOMS[month]} {year}
         </button>
@@ -9008,9 +8914,8 @@ function PaieSimple(props) {
       </div>
       {alerts.map(function (a, i) { return <div key={i} style={{ fontSize: 12, color: "#B71C1C" }}>⚠️ {a}</div>; })}
       <details style={{ marginTop: 10 }}>
-        <summary style={{ cursor: "pointer", fontSize: 11, color: "#BF360C", fontWeight: 600 }}>Autres formats (ancien Excel, version imprimable)</summary>
+        <summary style={{ cursor: "pointer", fontSize: 11, color: "#BF360C", fontWeight: 600 }}>Version imprimable</summary>
         <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
-          <button onClick={function () { exportPaieXLSX(team, shifts, year, month); }} style={{ background: "#EEE", border: "none", borderRadius: 8, padding: "7px 12px", fontSize: 11, cursor: "pointer" }}>📥 Excel classique</button>
           <button onClick={function () { exportPaie(team, shifts, year, month); }} style={{ background: "#EEE", border: "none", borderRadius: 8, padding: "7px 12px", fontSize: 11, cursor: "pointer" }}>🖨️ Imprimable</button>
         </div>
       </details>
@@ -9158,15 +9063,16 @@ function BilanSection(props) {
   );
 }
 
+function p27AbsSem(emp, shifts, mon) { var o = {}; for (var i = 0; i < 7; i++) { var d = annShiftDate(mon, i), sh = shifts[emp.id + "_" + d]; if (sh && /conges|malade|absent|ecole/.test(sh.type)) o[d] = 1; } return o; }
 function AlertSection(props) {
   var year = props.year, shifts = props.shifts, team = props.team, freq = props.freq, today = props.today;
   var nameOf = function (id) { var e = team.find(function (x) { return x.id === id; }); return e ? (e.prenom || e.nom) : "?"; };
   var start = year + "-03-25", end = year + "-11-10";
   var byEmp = {}, byDay = {};
   Object.keys(shifts).forEach(function (k) {
-    var sh = shifts[k]; if (!sh || sh.type !== "travail") return;
+    var sh = shifts[k]; if (!p27Presence(sh)) return;
     var ds = k.slice(-10), eid = k.slice(0, -11);
-    if (ds < start || ds > end) return;
+    if (ds.slice(0, 4) !== String(year)) return; // 01/01/2027 : durées et repos contrôlés toute l'année, pas seulement en saison
     (byEmp[eid] = byEmp[eid] || {})[ds] = sh;
     byDay[ds] = (byDay[ds] || 0) + 1;
   });
@@ -9176,7 +9082,7 @@ function AlertSection(props) {
     var days = byEmp[eid], emp = team.find(function (x) { return x.id === eid; });
     var weeks = {}, weekDays = {};
     Object.keys(days).sort().forEach(function (ds) {
-      var sh = days[ds], a = p27Min(sh.deb), b = p27Min(sh.fin), h = Number(sh.h) || 0;
+      var sh = days[ds], a = p27Min(sh.deb), b = p27Min(sh.fin), h = p27WorkH(sh);
       if (a !== null && a < oMin) out.push({ ds: ds, lvl: 2, txt: nameOf(eid) + " commence à " + sh.deb + " (avant " + P27_OPEN + ")." });
       if (b !== null && b > p27Min(p27Close(ds))) out.push({ ds: ds, lvl: 2, txt: nameOf(eid) + " finit à " + sh.fin + " (après " + p27Close(ds) + ")." });
       if (h > 10) out.push({ ds: ds, lvl: 2, txt: nameOf(eid) + " : " + h + " h dans la journée (maximum 10 h)." });
@@ -9206,12 +9112,16 @@ function AlertSection(props) {
       var tot = weeks[mon];
       var minorWeek = emp && Object.keys(weekDays[mon] || {}).some(function (d) { return p27IsMinor(emp, d); });
       if (minorWeek && tot > 35) out.push({ ds: mon, lvl: 2, txt: nameOf(eid) + " (moins de 18 ans) : " + tot + " h la semaine du " + annLabel(mon) + " (maximum 35 h)." });
+      tot = Math.round(tot * 100) / 100;
       if (tot > 48) out.push({ ds: mon, lvl: 2, txt: nameOf(eid) + " : " + tot + " h la semaine du " + annLabel(mon) + " (maximum 48 h)." });
       var ct = emp ? p27Contract(emp, mon) : null, sun = annShiftDate(mon, 6);
+      if (ct && Number(ct.hs) >= 35 && tot > 35 && !ct.modulable) out.push({ ds: mon, lvl: 1, txt: nameOf(eid) + " : " + tot + " h la semaine du " + annLabel(mon) + ", dont " + Math.round((tot - 35) * 100) / 100 + " h supplémentaires à payer (+25 %, puis +50 % après 43 h)." });
+      if (ct && Number(ct.hs) >= 35 && tot > 42 && ct.modulable) out.push({ ds: mon, lvl: tot > 44 ? 2 : 1, txt: nameOf(eid) + " : " + tot + " h la semaine du " + annLabel(mon) + " : les heures au-delà de 42 h se paient le mois même" + (tot > 44 ? ", et la convention limite en principe à 44 h." : " (44 h possibles 10 semaines au plus, dont 6 de suite).") });
+      if (ct && Number(ct.hs) > 0 && Number(ct.hs) < 35 && tot > 34.5) out.push({ ds: mon, lvl: 2, txt: nameOf(eid) + " (temps partiel) : " + tot + " h la semaine du " + annLabel(mon) + " (maximum 34 h 30, sinon le contrat risque de devenir un temps plein)." });
       if (ct && Number(ct.hs) > 0 && (!ct.debut || ct.debut <= mon) && (!ct.fin || ct.fin >= sun) && mon >= (today || "")) {
         var diff = Math.round((tot - Number(ct.hs)) * 4) / 4;
-        if (diff > 1 && !ct.modulable) out.push({ ds: mon, lvl: 1, txt: nameOf(eid) + " : " + tot + " h pour un contrat de " + ct.hs + " h (+" + diff + " h)." });
-        if (diff < -1) out.push({ ds: mon, lvl: 1, txt: nameOf(eid) + " : " + tot + " h pour un contrat de " + ct.hs + " h (" + diff + " h)." });
+        if (diff > 1 && !ct.modulable && Number(ct.hs) < 35) out.push({ ds: mon, lvl: 1, txt: nameOf(eid) + " : " + tot + " h pour un contrat de " + ct.hs + " h (+" + diff + " h)." });
+        if (diff < -1 && !ct.modulable && !Object.keys(p27AbsSem(emp, shifts, mon)).length) out.push({ ds: mon, lvl: 1, txt: nameOf(eid) + " : " + tot + " h pour un contrat de " + ct.hs + " h (" + diff + " h)." });
       }
     });
   });
@@ -9586,20 +9496,94 @@ var ALERTES_INIT27 = [
   { id: "b8", type: "comm", done: false, titre: "Fixer les objectifs 2027 mois par mois", detail: "Onglet Années 2027+ > Bilan : objectif de CA annuel réparti comme l'an dernier, suivi à chaque fin de mois.", echeance: "2027-03-15" }
 ];
 
-function p27Ym(ds) { return ds.slice(0, 7); }
-function p27CP(emp, shifts, today) {
-  var curKey = p27Ym(today), end = emp.fin && emp.fin < today ? emp.fin : today;
-  var months = {}, pris = 0;
-  Object.keys(shifts).forEach(function (k) {
-    if (k.slice(0, -11) !== emp.id) return;
-    var ds = k.slice(-10), sh = shifts[k];
-    if (!sh || ds < emp.debut || (emp.fin && ds > emp.fin)) return;
-    if ((sh.type === "travail" || sh.type === "ecole") && (p27Ym(ds) < curKey || (emp.fin && emp.fin < today))) months[p27Ym(ds)] = 1;
-    if (sh.type === "conges") pris++;
+// ═══ 01/01/2027 : règles de calcul communes (heures, modulation et congés à jour) ═══
+// Sources : Code du travail (L3141-3 à L3141-7, L3121-16, L3121-36) et convention IDCC 1790, avenant n° 41 du 23/01/2012.
+// À faire confirmer par le cabinet comptable : voir la liste « Règles à confirmer » de l'onglet Notes / Alertes.
+function p27Presence(sh) { return !!sh && (sh.type === "travail" || sh.type === "retard" || sh.type === "soir"); }
+// Heures réellement faites un jour. Un retard garde la journée et retire seulement la durée du retard (avant : journée entière perdue).
+function p27WorkH(sh) {
+  if (!p27Presence(sh)) return 0;
+  var h = Number(sh.h) || (sh.deb && sh.fin ? p27Hours(sh.deb, sh.fin) : 0);
+  return sh.type === "retard" ? Math.max(0, h - (Number(sh.hRetard) || 0)) : h;
+}
+// Heures par semaine et par mois du contrat en vigueur à une date (l'avenant signé prime sur la fiche).
+function p27HS(emp, ds) { var c = p27Contract(emp, ds); return c && Number(c.hs) > 0 ? Number(c.hs) : (Number(emp && emp.heures_mois) || 0) * 12 / 52; }
+function p27HMois(emp, ds) { return Math.round(p27HS(emp, ds) * 52 / 12 * 100) / 100; }
+function p27Equipe(team, ds) { return (team || []).map(function (e) { if (!e) return e; var d = e.debut && e.debut > ds ? e.debut : ds, c = p27Contract(e, d); return c && Number(c.hs) > 0 ? Object.assign({}, e, { heures_mois: p27HMois(e, d) }) : e; }); }
+function p27Ouvrable(ds) { return new Date(ds + "T12:00").getDay() !== 0 && joursFeries(Number(ds.slice(0, 4))).indexOf(ds) < 0; }
+// Jours de congés décomptés en jours ouvrables : du premier jour d'absence jusqu'à la reprise (le samedi compte, pas le dimanche ni un férié).
+// Rend { date cochée : nombre de jours ouvrables qui s'y rattachent }.
+function p27CPDecompte(emp, shifts) {
+  var map = {}, pre = emp.id + "_";
+  Object.keys(shifts || {}).forEach(function (k) {
+    if (k.slice(0, -11) !== emp.id || !shifts[k] || shifts[k].type !== "conges") return;
+    var ds = k.slice(-10); if ((emp.debut && ds < emp.debut) || (emp.fin && ds > emp.fin)) return;
+    var n = p27Ouvrable(ds) ? 1 : 0, suite = [], repris = false;
+    for (var i = 1; i <= 7; i++) {
+      var d = annShiftDate(ds, i), sh = shifts[pre + d];
+      if (emp.fin && d > emp.fin) break;
+      if (sh && sh.type !== "repos") { repris = true; break; }
+      suite.push(d);
+    }
+    // Reprise pas encore au planning : on s'arrête au samedi de la même semaine.
+    if (!repris) { var dim = annShiftDate(p27Mon(ds), 6); suite = suite.filter(function (d) { return d < dim; }); if (new Date(ds + "T12:00").getDay() !== 5) suite = []; }
+    map[ds] = n + suite.filter(p27Ouvrable).length;
   });
-  var acquis = Object.keys(months).length * 2.5 + Number(emp.cp_acquis_initial || 0);
-  var total = pris + Number(emp.cp_ajustement || 0);
-  return { acquis: acquis, pris: total, restants: Math.round((acquis - total) * 10) / 10 };
+  return map;
+}
+function p27Ym(ds) { return ds.slice(0, 7); }
+// Congés : 2,5 jours ouvrables par mois de contrat terminé, au prorata du mois d'entrée et de sortie.
+// Congés payés et école comptent comme du travail ; arrêt maladie : 2 jours par mois ; absence non payée : rien.
+function p27CP(emp, shifts, today) {
+  shifts = shifts || {};
+  var pris = 0, dec = p27CPDecompte(emp, shifts), abs = {}, prem = "";
+  Object.keys(dec).forEach(function (d) { pris += dec[d]; });
+  Object.keys(shifts).forEach(function (k) {
+    if (k.slice(0, -11) !== emp.id || !shifts[k]) return;
+    var ds = k.slice(-10), t = shifts[k].type; if ((emp.debut && ds < emp.debut) || (emp.fin && ds > emp.fin)) return;
+    if ((p27Presence(shifts[k]) || t === "ecole") && (!prem || ds < prem)) prem = ds;
+    if (t === "malade" || t === "absent" || t === "absent_inj" || t === "poei") (abs[p27Ym(ds)] = abs[p27Ym(ds)] || {})[ds] = t;
+  });
+  var initial = Number(emp.cp_acquis_initial || 0);
+  // Un solde de départ saisi à la main couvre la période d'avant le premier mois connu de l'outil : pas de double compte.
+  var st = initial > 0 && prem ? prem.slice(0, 8) + "01" : (emp.debut || prem), fini = !!(emp.fin && emp.fin < today), acq = 0;
+  if (emp.debut && st < emp.debut) st = emp.debut;
+  if (st) for (var ym = p27Ym(st), g = 0; g < 120; g++) {
+    var dim = p27DaysIn(ym), a = ym + "-01", z = ym + "-" + p27Pad(dim);
+    if (!(z < today && p27Ym(z) < p27Ym(today)) && !(fini && a <= emp.fin)) break;
+    if (emp.fin && a > emp.fin) break;
+    var a2 = st > a ? st : a, z2 = emp.fin && emp.fin < z ? emp.fin : z;
+    var nb = Math.round((new Date(z2 + "T12:00") - new Date(a2 + "T12:00")) / 86400000) + 1, mal = 0, non = 0, l = abs[ym] || {};
+    Object.keys(l).forEach(function (d) { if (l[d] === "malade") mal++; else non++; });
+    acq += Math.max(0, (nb - mal - non) * 2.5 + mal * 2) / dim;
+    var y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7)) + 1; if (m > 12) { m = 1; y++; }
+    ym = y + "-" + p27Pad(m);
+  }
+  acq = Math.round(acq * 100) / 100;
+  if (fini) acq = Math.ceil(acq - 0.001); // L3141-7 : le total final s'arrondit au jour supérieur
+  var acquis = Math.round((acq + initial) * 10) / 10, total = pris + Number(emp.cp_ajustement || 0);
+  return { acquis: acquis, pris: total, pris_reel: pris, restants: Math.round((acquis - total) * 10) / 10 };
+}
+// Heures des jours non travaillés, { date : { t, h } }. Un jour vaut un cinquième de la semaine du contrat (règle déjà retenue
+// en juin 2026 : mois / 21,67). Une semaine entière d'absence vaut la semaine entière du contrat.
+function p27Absences(emp, shifts) {
+  var sem = {}, out = {};
+  Object.keys(shifts || {}).forEach(function (k) {
+    if (k.slice(0, -11) !== emp.id || !shifts[k]) return;
+    var ds = k.slice(-10), sh = shifts[k], w = p27Mon(ds), s = sem[w] = sem[w] || { abs: [], autre: 0 };
+    if ((emp.debut && ds < emp.debut) || (emp.fin && ds > emp.fin)) return;
+    if (sh.type === "conges" || sh.type === "malade" || sh.type === "absent" || sh.type === "absent_inj") s.abs.push([ds, sh.type]);
+    else if (sh.type !== "repos") s.autre++;
+  });
+  var dec = p27CPDecompte(emp, shifts);
+  Object.keys(sem).forEach(function (w) {
+    var l = sem[w].abs; if (!l.length) return;
+    var hs = p27HS(emp, l[0][0]), j = hs / 5, cp = 0;
+    l.forEach(function (x) { cp += dec[x[0]] || 0; });
+    if (l.length > 5 || (!sem[w].autre && cp >= 5)) j = hs / l.length;
+    l.forEach(function (x) { out[x[0]] = { t: x[1], h: j }; });
+  });
+  return out;
 }
 
 // ═══ Modulation : compteur d'heures sur toute la durée du contrat ═══
@@ -9614,29 +9598,77 @@ function p27RealH(empId, ds, punches, minor) {
   var l = punches && punches[empId + "_" + ds]; if (!l) return null;
   var r = p27PunchDay(l, typeof minor === "object" && minor ? minor : { minor: minor }); return r.complete ? Math.round(r.workedMin / 6) / 10 : null;
 }
+// Heures d'un jour : pointage complet sinon planning. L'école d'un contrat modulable compte 7 h.
+function p27JourH(emp, ds, shifts, punches, today) {
+  var sh = (shifts || {})[emp.id + "_" + ds], rh = ds <= today ? p27RealH(emp.id, ds, punches, p27Opts(emp, ds)) : null;
+  return rh != null ? rh : (sh && sh.type === "ecole" ? 7 : p27WorkH(sh));
+}
+// 01/01/2027 : les congés payés et la maladie ne creusent plus un faux retard d'heures, une absence non payée baisse les heures dues,
+// et les heures au-delà de 42 h dans une semaine (temps plein modulé, convention IDCC 1790) sortent du compteur : elles se paient le mois même.
 function p27Modul(emp, shifts, today, punches) {
-  var res = [];
+  var res = [], absJ = p27Absences(emp, shifts), r1 = function (x) { return Math.round(x * 10) / 10; };
   (emp.avenants || []).forEach(function (av) {
     if (!av || !av.modulable || !(Number(av.hs) > 0) || !av.debut || !av.fin) return;
-    var months = [], cur = av.debut.slice(0, 7), last = av.fin.slice(0, 7), totL = 0, totD = 0, totP = 0, guard = 0;
-    while (cur <= last && guard++ < 30) {
-      var dim = p27DaysIn(cur), first = cur + "-01", lastD = cur + "-" + (dim < 10 ? "0" + dim : dim);
+    var hs = Number(av.hs), by = {}, sem = {}, T = { lisse: 0, done: 0, plan: 0, abs: 0, np: 0, sup42: 0 };
+    for (var cur = av.debut.slice(0, 7), last = av.fin.slice(0, 7), guard = 0; cur <= last && guard++ < 30;) {
+      var dim = p27DaysIn(cur), first = cur + "-01", lastD = cur + "-" + p27Pad(dim);
       var a = av.debut > first ? av.debut : first, z = av.fin < lastD ? av.fin : lastD;
       var overlap = Math.round((new Date(z + "T12:00") - new Date(a + "T12:00")) / 86400000) + 1;
-      var lisse = Number(av.hs) * 52 / 12 * (overlap / dim), done = 0, plan = 0;
+      var o = by[cur] = { lisse: hs * 52 / 12 * (overlap / dim), done: 0, plan: 0, abs: 0, np: 0, sup42: 0 };
       for (var i = 0; i < overlap; i++) {
-        var ds = annShiftDate(a, i), sh = shifts[emp.id + "_" + ds], rh = ds <= today ? p27RealH(emp.id, ds, punches, p27Opts(emp, ds)) : null;
-        if (rh != null) { done += rh; continue; }
-        if (sh && sh.type === "travail") { var h = Number(sh.h) || (sh.deb && sh.fin ? p27Hours(sh.deb, sh.fin) : 0); if (ds <= today) done += h; else plan += h; }
+        var ds = annShiftDate(a, i), h = p27JourH(emp, ds, shifts, punches, today), ab = absJ[ds], w = p27Mon(ds);
+        if (h) { if (ds <= today) o.done += h; else o.plan += h; sem[w] = (sem[w] || 0) + h; }
+        else if (ab) { if (ab.t === "conges" || ab.t === "malade") o.abs += ab.h; else { o.np += ab.h; o.lisse -= ab.h; } }
       }
-      months.push({ ym: cur, lisse: Math.round(lisse * 10) / 10, done: Math.round(done * 10) / 10, plan: Math.round(plan * 10) / 10 });
-      totL += lisse; totD += done; totP += plan;
       var yy = Number(cur.slice(0, 4)), mm = Number(cur.slice(5, 7)) + 1; if (mm > 12) { mm = 1; yy++; }
-      cur = yy + "-" + (mm < 10 ? "0" + mm : mm);
+      cur = yy + "-" + p27Pad(mm);
     }
-    res.push({ av: av, months: months, totL: Math.round(totL * 10) / 10, totD: Math.round(totD * 10) / 10, totP: Math.round(totP * 10) / 10, ecart: Math.round((totD + totP - totL) * 10) / 10 });
+    if (hs >= 35) Object.keys(sem).forEach(function (w) { if (sem[w] <= 42) return; var f = annShiftDate(w, 6); if (f > av.fin) f = av.fin; by[f.slice(0, 7)].sup42 += sem[w] - 42; });
+    var months = Object.keys(by).sort().map(function (ym) {
+      var o = by[ym], m = { ym: ym }; Object.keys(T).forEach(function (k) { T[k] += o[k]; m[k] = r1(o[k]); });
+      m.ecart = r1(o.done + o.plan + o.abs - o.lisse - o.sup42); return m;
+    });
+    var ecart = r1(T.done + T.plan + T.abs - T.lisse - T.sup42), plus = Math.max(0, ecart), semaines = T.lisse / hs, m = null;
+    // Solde de fin de contrat : temps partiel +10 % puis +25 % (limite du tiers), temps plein +25 % puis +50 % au-delà de 43 h en moyenne.
+    if (hs < 35) { var c10 = Math.min(plus, T.lisse / 10); m = { p10: r1(c10), p25: r1(plus - c10), p50: 0, max: r1(T.lisse / 3) }; }
+    else { var s25 = Math.min(plus, 8 * semaines); m = { p10: 0, p25: r1(s25), p50: r1(plus - s25), max: null }; }
+    res.push({ av: av, months: months, totL: r1(T.lisse), totD: r1(T.done), totP: r1(T.plan), totA: r1(T.abs), totNP: r1(T.np), sup42: r1(T.sup42), ecart: ecart, maj: m });
   });
   return res;
+}
+// Contrat à heures fixes : heures en plus, semaine par semaine (semaines qui finissent dans le mois).
+function p27Fixe(emp, shifts, month, punches, today) {
+  var t = { c10: 0, c25: 0, s25: 0, s50: 0, alertes: [] }, absJ = p27Absences(emp, shifts), dim = p27DaysIn(month);
+  for (var d = 1; d <= dim; d++) {
+    var dimanche = month + "-" + p27Pad(d); if (new Date(dimanche + "T12:00").getDay() !== 0) continue;
+    var lundi = annShiftDate(dimanche, -6), h = 0, cp = 0, ct = null;
+    for (var i = 0; i < 7; i++) {
+      var ds = annShiftDate(lundi, i); if ((emp.debut && ds < emp.debut) || (emp.fin && ds > emp.fin)) continue;
+      var c = p27Contract(emp, ds); if (c) ct = c;
+      var x = p27JourH(emp, ds, shifts, punches, today); h += x; if (!x && absJ[ds] && absJ[ds].t === "conges") cp += absJ[ds].h;
+    }
+    if (!ct || ct.modulable || !(Number(ct.hs) > 0)) continue;
+    var hs = Number(ct.hs);
+    if (hs < 35) {
+      var e = Math.max(0, h - hs), c10 = Math.min(e, hs / 10); t.c10 += c10; t.c25 += e - c10;
+      if (h >= 35) t.alertes.push("semaine du " + lundi + " : 35 h ou plus pour un temps partiel (interdit)");
+      else if (e > hs / 3 + 0.01) t.alertes.push("semaine du " + lundi + " : plus d'un tiers d'heures en plus");
+    } else { var s = Math.max(0, h + cp - 35), s25 = Math.min(8, s); t.s25 += s25; t.s50 += s - s25; } // congés comptés dans les 35 h : Cass. soc. 10/09/2025
+  }
+  return t;
+}
+// Planning avec les heures pointées à la place des heures prévues, pour que les deux fichiers de paie donnent les mêmes heures.
+function p27Fusion(team, shifts, punches, month, today) {
+  var out = Object.assign({}, shifts);
+  p27SetPlan(shifts);
+  (team || []).forEach(function (e) {
+    for (var d = 1; d <= p27DaysIn(month); d++) {
+      var ds = month + "-" + p27Pad(d), k = e.id + "_" + ds, l = (punches || {})[k]; if (!l || ds > today) continue;
+      var r = p27PunchDay(l, p27Opts(e, ds)); if (!r.complete) continue;
+      out[k] = { type: "travail", deb: p27TimeOf(r.in), fin: p27TimeOf(r.out), h: Math.round(r.workedMin / 6) / 10, note: (shifts[k] && shifts[k].note ? shifts[k].note + " · " : "") + "pointé" };
+    }
+  });
+  return out;
 }
 
 function p27Cell(v) { var t = String(v == null ? "" : v).replace(/[\r\n;"]/g, " "); return /^[=+\-@\t]/.test(t) && isNaN(Number(t.replace(",", "."))) ? "'" + t : t; }
@@ -9650,31 +9682,36 @@ function p27CsvDownload(name, text) {
 // ═══ Export mensuel pour l'expert-comptable (heures, présences, congés, modulation) ═══
 function p27Num(x) { return String(Math.round(x * 10) / 10).replace(".", ","); }
 function p27PayrollCsv(team, shifts, punches, month, today) {
-  shifts = shifts || {}; punches = punches || {};
+  shifts = shifts || {}; punches = punches || {}; p27SetPlan(shifts);
   var first = month + "-01", dim = p27DaysIn(month), last = month + "-" + p27Pad(dim);
-  var head = ["Salarié", "Mois", "Jours travaillés", "Heures travaillées", "Dont heures pointées", "Dont heures du planning", "Heures lissées payées (modulation)", "Écart cumulé modulation (h)", "Jours de congés pris dans le mois", "Congés acquis cumulés (j)", "Congés restants (j)", "Jours d'école", "Pointages incomplets", "Observations"];
+  var head = ["Salarié", "Mois", "Jours travaillés", "Heures travaillées", "Dont heures pointées", "Dont heures du planning", "Heures lissées payées (modulation)", "Écart cumulé modulation (h)", "Jours de congés pris dans le mois (ouvrables)", "Congés acquis cumulés (j)", "Congés restants (j)", "Jours d'école", "Pointages incomplets", "Observations", "Heures de congés payés", "Heures de maladie", "Heures d'absence non payées", "Retards (h)", "Heures complémentaires +10 %", "Heures complémentaires +25 %", "Heures supplémentaires +25 %", "Heures supplémentaires +50 %", "Heures au-delà de 42 h (modulation)", "Heures du 1er mai (à doubler)"];
   var sum = [head.join(";")], det = ["Salarié;Date;Nature;Début;Fin;Heures;Source"];
   (team || []).forEach(function (e) {
     if (!e || !e.id) return;
     if (e.debut && e.debut > last) return; if (e.fin && e.fin < first) return;
-    var nom = p27Cell(e.prenom || e.nom || e.id), jours = 0, hp = 0, hpl = 0, cong = 0, ecole = 0, inc = 0, obs = [];
+    var nom = p27Cell(e.prenom || e.nom || e.id), jours = 0, hp = 0, hpl = 0, cong = 0, ecole = 0, inc = 0, obs = [], hcp = 0, hmal = 0, hnp = 0, hret = 0, mai = 0, absJ = p27Absences(e, shifts), dec = p27CPDecompte(e, shifts);
     for (var d = 1; d <= dim; d++) {
       var ds = month + "-" + p27Pad(d), k = e.id + "_" + ds, sh = shifts[k], pl = punches[k];
       var pr = pl && p27Norm(pl).length ? p27PunchDay(pl, p27Opts(e, ds)) : null;
-      if (pr && pr.complete) { var h1 = Math.round(pr.workedMin / 6) / 10; hp += h1; jours++; det.push([nom, ds, "Travail", p27TimeOf(pr.in), p27TimeOf(pr.out), p27Num(h1), "pointage"].join(";")); continue; }
+      if (pr && pr.complete) { var h1 = Math.round(pr.workedMin / 6) / 10; hp += h1; jours++; if (ds.slice(5) === "05-01") mai += h1; det.push([nom, ds, "Travail", p27TimeOf(pr.in), p27TimeOf(pr.out), p27Num(h1), "pointage"].join(";")); continue; }
       if (pr && !pr.complete) inc++;
       if (!sh) continue;
-      if (sh.type === "travail") { var h = Number(sh.h) || (sh.deb && sh.fin ? p27Hours(sh.deb, sh.fin) : 0); hpl += h; jours++; det.push([nom, ds, "Travail", p27Cell(sh.deb), p27Cell(sh.fin), p27Num(h), pr ? "planning (pointage incomplet)" : (ds > today ? "planning (à venir)" : "planning")].join(";")); }
-      else if (sh.type === "conges") { cong++; det.push([nom, ds, "Congé payé", "", "", "", "planning"].join(";")); }
+      if ((e.debut && ds < e.debut) || (e.fin && ds > e.fin)) continue;
+      if (absJ[ds]) { if (sh.type === "conges") hcp += absJ[ds].h; else if (sh.type === "malade") hmal += absJ[ds].h; else hnp += absJ[ds].h; }
+      if (sh.type === "retard") hret += Number(sh.hRetard) || 0;
+      if (p27Presence(sh)) { var h = p27WorkH(sh); hpl += h; jours++; if (ds.slice(5) === "05-01") mai += h; det.push([nom, ds, "Travail", p27Cell(sh.deb), p27Cell(sh.fin), p27Num(h), pr ? "planning (pointage incomplet)" : (ds > today ? "planning (à venir)" : "planning")].join(";")); }
+      else if (sh.type === "conges") { cong += dec[ds] || 0; det.push([nom, ds, "Congé payé", "", "", p27Num(absJ[ds] ? absJ[ds].h : 0), "planning"].join(";")); }
+      else if (sh.type === "malade" || sh.type === "absent" || sh.type === "absent_inj") det.push([nom, ds, sh.type === "malade" ? "Maladie" : "Absence non payée", "", "", p27Num(absJ[ds] ? absJ[ds].h : 0), "planning"].join(";"));
       else if (sh.type === "ecole") { ecole++; det.push([nom, ds, "École", "", "", "", "planning"].join(";")); }
     }
-    var lis = 0, cum = 0;
-    p27Modul(e, shifts, today, punches).forEach(function (m) { m.months.forEach(function (x) { if (x.ym === month) lis += x.lisse; if (x.ym <= month) cum += (x.done + x.plan) - x.lisse; }); });
-    if (!jours && !cong && !ecole && !lis && !inc) { var keep = det.length; return; }
+    var lis = 0, cum = 0, s42 = 0, fx = p27Fixe(e, shifts, month, punches, today);
+    p27Modul(e, shifts, today, punches).forEach(function (m) { m.months.forEach(function (x) { if (x.ym === month) lis += x.lisse; if (x.ym <= month) cum += x.ecart; if (x.ym === month) s42 += x.sup42; }); });
+    fx.alertes.forEach(function (x) { obs.push(x); });
+    if (!jours && !cong && !hmal && !hnp && !ecole && !lis && !inc) { var keep = det.length; return; }
     var cp = p27CP(e, shifts, today);
     if (inc) obs.push(inc + " jour(s) à corriger avant la paie");
     if (hpl > 0) obs.push("heures du planning : à remplacer par les pointages si disponibles");
-    sum.push([nom, month, jours, p27Num(hp + hpl), p27Num(hp), p27Num(hpl), lis ? p27Num(lis) : "", lis || cum ? p27Num(cum) : "", cong, p27Num(cp.acquis), p27Num(cp.restants), ecole, inc, p27Cell(obs.join(" / "))].join(";"));
+    sum.push([nom, month, jours, p27Num(hp + hpl), p27Num(hp), p27Num(hpl), lis ? p27Num(lis) : "", lis || cum ? p27Num(cum) : "", cong, p27Num(cp.acquis), p27Num(cp.restants), ecole, inc, p27Cell(obs.join(" / "))].concat([hcp, hmal, hnp, hret, fx.c10, fx.c25, fx.s25, fx.s50, s42, mai].map(function (x) { return x ? p27Num(x) : ""; })).join(";"));
   });
   return "RÉCAPITULATIF " + month + " (généré le " + today + ")\n" + sum.join("\n") + "\n\nDÉTAIL PAR JOUR\n" + det.join("\n") + "\n";
 }
@@ -9714,8 +9751,8 @@ function ModulationPanel(props) {
         if (ds.slice(0, 7) !== month) return;
         var pl = punches[k], pr = pl ? p27PunchDay(pl, p27Opts(e, ds)) : null;
         if (pr && pr.complete) { var hp = Math.round(pr.workedMin / 6) / 10; tot += hp; lines.push([p27Cell(e.prenom || e.nom), ds, p27TimeOf(pr.in), p27TimeOf(pr.out), String(hp).replace(".", ","), "pointage"].join(";")); return; }
-        if (!sh || sh.type !== "travail") return;
-        var h = Number(sh.h) || (sh.deb && sh.fin ? p27Hours(sh.deb, sh.fin) : 0); tot += h;
+        if (!p27Presence(sh)) return;
+        var h = p27WorkH(sh); tot += h;
         lines.push([p27Cell(e.prenom || e.nom), ds, p27Cell(sh.deb), p27Cell(sh.fin), String(h).replace(".", ","), pr ? "planning (pointage incomplet)" : "planning"].join(";"));
       });
       var lis = 0; p27Modul(e, shifts, today, punches).forEach(function (m) { m.months.forEach(function (x) { if (x.ym === month) lis += x.lisse; }); });
@@ -9726,22 +9763,22 @@ function ModulationPanel(props) {
   return (
     <div style={{ background: "#fff", border: "1px solid #E0E0E0", borderRadius: 10, padding: 14, marginBottom: 14 }}>
       <div style={{ fontSize: 15, fontWeight: 800, color: "#37474F" }}>⏱️ Compteur de modulation (heures sur toute la durée du contrat)</div>
-      <div style={{ fontSize: 12, color: "#616161", margin: "4px 0 8px" }}>Pour chaque CDD saisonnier modulable : heures lissées payées chaque mois, heures réellement travaillées (réalisées + prévues au planning), écart cumulé. À la fin du contrat, un solde positif = heures supplémentaires à payer, un solde négatif = heures payées en trop.</div>
+      <div style={{ fontSize: 12, color: "#616161", margin: "4px 0 8px" }}>Pour chaque CDD saisonnier modulable : heures lissées payées chaque mois, heures réellement travaillées (réalisées + prévues au planning), écart cumulé. Les congés payés et la maladie comptent comme des heures faites. À la fin du contrat, un solde positif = heures en plus à payer, un solde négatif = heures payées mais pas encore faites.</div>
       {list.length === 0 && <div style={{ fontSize: 12, color: "#9E9E9E" }}>Aucun contrat modulable avec dates et heures par semaine. Dans « Contrats et avenants », choisis « CDD saisonnier modulable », renseigne les dates et les heures par semaine.</div>}
       {list.map(function (x, i) {
         var m = x.m, cum = 0, cumL = 0;
-        var tot = Math.round((m.totD + m.totP) * 10) / 10;
+        var tot = Math.round((m.totD + m.totP + m.totA) * 10) / 10;
         return <div key={i} style={{ borderTop: "1px solid #F1F1F1", padding: "8px 0" }}>
           <div style={{ fontSize: 13, fontWeight: 700 }}>{x.e.prenom || x.e.nom} · {m.av.hs} h/sem du {m.av.debut} au {m.av.fin} · total à faire {m.totL} h</div>
-          <table style={{ fontSize: 11, borderCollapse: "collapse", marginTop: 4 }}><thead><tr style={{ color: "#757575" }}><th style={{ textAlign: "left", padding: "2px 8px" }}>Mois</th><th>Lissé payé</th><th>Réalisé</th><th>Prévu</th><th>Écart du mois</th><th>Écart cumulé</th></tr></thead><tbody>
+          <table style={{ fontSize: 11, borderCollapse: "collapse", marginTop: 4 }}><thead><tr style={{ color: "#757575" }}><th style={{ textAlign: "left", padding: "2px 8px" }}>Mois</th><th style={{ padding: "2px 8px" }}>Lissé payé</th><th style={{ padding: "2px 8px" }}>Réalisé</th><th style={{ padding: "2px 8px" }}>Prévu</th><th style={{ padding: "2px 8px" }}>Congés, maladie</th><th style={{ padding: "2px 8px" }}>Au-delà de 42 h</th><th style={{ padding: "2px 8px" }}>Écart du mois</th><th style={{ padding: "2px 8px" }}>Écart cumulé</th></tr></thead><tbody>
             {m.months.map(function (r) {
-              var real = r.done + r.plan; cum += real - r.lisse; cumL += r.lisse;
-              var c = Math.round(cum * 10) / 10, d = Math.round((real - r.lisse) * 10) / 10;
-              return <tr key={r.ym} style={{ textAlign: "center" }}><td style={{ textAlign: "left", padding: "2px 8px" }}>{r.ym}</td><td>{r.lisse}</td><td>{r.done}</td><td>{r.plan}</td><td style={{ color: d > 0 ? "#E65100" : d < 0 ? "#1565C0" : "#616161" }}>{d > 0 ? "+" : ""}{d}</td><td style={{ fontWeight: 700, color: c > 0 ? "#E65100" : c < 0 ? "#1565C0" : "#616161" }}>{c > 0 ? "+" : ""}{c}</td></tr>;
+              cum += r.ecart; cumL += r.lisse;
+              var c = Math.round(cum * 10) / 10, d = r.ecart;
+              return <tr key={r.ym} style={{ textAlign: "center" }}><td style={{ textAlign: "left", padding: "2px 8px" }}>{r.ym}</td><td>{r.lisse}</td><td>{r.done}</td><td>{r.plan}</td><td>{r.abs || ""}</td><td>{r.sup42 || ""}</td><td style={{ color: d > 0 ? "#E65100" : d < 0 ? "#1565C0" : "#616161" }}>{d > 0 ? "+" : ""}{d}</td><td style={{ fontWeight: 700, color: c > 0 ? "#E65100" : c < 0 ? "#1565C0" : "#616161" }}>{c > 0 ? "+" : ""}{c}</td></tr>;
             })}
           </tbody></table>
           <div style={{ fontSize: 12, marginTop: 4, fontWeight: 700, color: m.ecart > 0 ? "#E65100" : m.ecart < 0 ? "#1565C0" : "#2E7D32" }}>
-            Fin de contrat prévue : {tot} h au planning pour {m.totL} h à faire → {m.ecart > 0 ? "+" + m.ecart + " h en plus à payer (heures complémentaires si le contrat est à moins de 35 h par semaine, majorées d'au moins 10 % : à confirmer par Endrix)" : m.ecart < 0 ? m.ecart + " h : payées en trop (ou à placer au planning)" : "pile les heures du contrat"}
+            Fin de contrat prévue : {tot} h (congés et maladie compris) pour {m.totL} h à faire{m.sup42 ? ", dont " + m.sup42 + " h au-delà de 42 h déjà payées dans le mois" : ""} → {m.ecart > 0 ? "+" + m.ecart + " h en plus à payer (" + [m.maj.p10 ? m.maj.p10 + " h à +10 %" : "", m.maj.p25 ? m.maj.p25 + " h à +25 %" : "", m.maj.p50 ? m.maj.p50 + " h à +50 %" : ""].filter(Boolean).join(", ") + ", à confirmer par Endrix)" : m.ecart < 0 ? m.ecart + " h : payées en trop (ou à placer au planning)" : "pile les heures du contrat"}
             {m.ecart < 0 && Number(x.e.taux) > 0 ? " (≈ " + Math.round(-m.ecart * Number(x.e.taux)) + " € brut)" : ""}
           </div>
         </div>;
@@ -9776,10 +9813,12 @@ function AssistanteRH(props) {
     p27Modul(e, shifts, today, punchesA).forEach(function (m) {
       if (m.av.fin < today) return;
       if (m.ecart >= 10) add(1, "Modulation", nom + " : le planning prévoit " + m.ecart + " h de plus que le contrat (" + m.totL + " h). Ces heures en plus seront à payer (heures complémentaires majorées si le contrat est à moins de 35 h par semaine) : retire des heures au planning ou prévois un avenant.");
-      if (m.ecart > 0.1 * m.totL && m.ecart >= 10 && Number(m.av.hs) < 35) add(2, "Modulation", nom + " : l'écart (" + m.ecart + " h) dépasse 10 % des " + m.totL + " h du contrat. La limite légale des heures complémentaires est en principe de 10 % (jusqu'à un tiers si un accord le prévoit) : avenant ou accord à prévoir avec Endrix.");
+      if (m.ecart > 0.1 * m.totL && m.ecart >= 10 && Number(m.av.hs) < 35) add(2, "Modulation", nom + " : l'écart (" + m.ecart + " h) dépasse 10 % des " + m.totL + " h du contrat : ces heures sont payées +25 %. La limite de la convention est d'un tiers (" + m.maj.max + " h)" + (m.ecart > m.maj.max ? ", elle est dépassée : avenant obligatoire." : ". Au-delà, il faut un avenant."));
       if (m.ecart <= -10) add(1, "Modulation", nom + " : il manque " + (-m.ecart) + " h au planning pour atteindre les " + m.totL + " h du contrat (heures payées en trop sinon). Ajoute des heures aux périodes chargées.");
     });
     var ct = p27Contract(e, today > (e.debut || "") ? today : (e.debut || today));
+    if (ct && Number(ct.hs) > 0 && Number(e.heures_mois) > 0 && Math.abs(p27HMois(e, ct.debut && ct.debut > today ? ct.debut : today) - Number(e.heures_mois)) > 1) add(1, "Contrats", nom + " : la fiche indique " + e.heures_mois + " h par mois, mais le contrat signé (" + ct.hs + " h par semaine) en donne " + p27Num(ct.hs * 52 / 12) + ". Les calculs suivent le contrat signé : corrige la fiche.");
+    if (!ct && !/stage|poei/i.test((e.contrat || "") + " " + (e.type || "")) && (!e.fin || e.fin >= today)) add(1, "Contrats", nom + " : aucun contrat dans « Contrats et avenants ». Sans lui, pas de compteur de modulation ni d'heures en plus.");
     var taux = Number(e.taux) || 0, isApp = /apprenti|stage|stagiaire/i.test((e.contrat || "") + " " + (e.type || ""));
     if (taux > 0 && taux < P27_SMIC && !isApp && (!e.fin || e.fin >= today)) add(1, "Paie", nom + " : taux horaire " + taux + " € inférieur au SMIC actuel (" + P27_SMIC + " €).");
     if (ct && ct.modulable && (!e.fin || e.fin >= in21) && (!e.debut || e.debut <= in21)) {
@@ -9822,6 +9861,19 @@ function AssistanteRH(props) {
       <ModulationPanel team={cur} shifts={shifts} today={today} punches={punchesA} />
       <ExportEndrix team={team} shifts={shifts} today={today} punches={punchesA} />
       <AlertSection year={seasonYear} shifts={shifts} team={cur} freq={props.freq || {}} today={today} />
+      <details style={{ background: "#fff", border: "1px solid #E0E0E0", borderRadius: 10, padding: 14, marginBottom: 14, fontSize: 12, color: "#424242", lineHeight: 1.6 }}>
+        <summary style={{ cursor: "pointer", fontSize: 15, fontWeight: 800, color: "#37474F" }}>Règles à confirmer avec Endrix</summary>
+        <ol style={{ paddingLeft: 18 }}>
+          <li>Congés comptés en jours ouvrables : une semaine complète retire 6 jours, même pour un temps partiel.</li>
+          <li>Congés gagnés : 2,5 jours par mois de contrat, au prorata du mois d'entrée et de sortie ; 2 jours par mois pendant un arrêt maladie non professionnel.</li>
+          <li>Un jour de congé est payé un cinquième de la semaine du contrat ; une semaine entière vaut la semaine du contrat.</li>
+          <li>Contrat modulable : les congés payés et la maladie comptent comme des heures faites ; une absence non payée baisse les heures dues.</li>
+          <li>Temps plein modulable : les heures au-delà de 42 h dans une semaine se paient le mois même, le reste à la fin du contrat.</li>
+          <li>Temps partiel : heures en plus à +10 % jusqu'à un dixième du contrat, puis +25 %, dans la limite d'un tiers et de 34 h 30 par semaine.</li>
+          <li>Maladie : le maintien de salaire et le délai de carence sont calculés par le cabinet, pas par l'outil.</li>
+          <li>1er mai travaillé payé double ; autres jours fériés au taux normal.</li>
+        </ol>
+      </details>
       <NotesAlertes alertes={props.alertes} setAlertes={props.setAlertes} />
     </div>
   );
@@ -10486,12 +10538,15 @@ function App() {
 
   if(!tReady||!dReady||!sReady||!aReady||!cReady) return <div style={{display:"flex",alignItems:"center",justifyContent:"center",height:200,color:"#2E7D32",fontSize:15}}>Chargement AbracadaParc 2027…</div>;
 
+  // 01/01/2027 : les écrans de lecture suivent les heures du contrat signé ; la fiche elle-même n'est pas modifiée.
+  const teamJour = p27Equipe(team, fmtLocal(new Date()));
+
   // ── TABLETTE ── 29/12/2026 : son compte n'ouvre que le pointage, jamais l'espace gestion ni les fiches.
   if(!p27EstGerante()) return <div style={{padding:16,background:"#F4F8F4",minHeight:"100vh"}}><Pointage27Tab team={team} tabletteSeule={true}/></div>;
 
   // ── VUE SALARIÉ ──
   if(authMode==="employee") {
-    const emp=team.find(e=>e.id===currentEmpId);
+    const emp=teamJour.find(e=>e.id===currentEmpId);
     const resasData = (() => { try { const s = localStorage.getItem('abr_reservations'); return s ? JSON.parse(s) : {}; } catch { return {}; } })();
     if(!emp){logout();return null;}
     return (
@@ -10581,14 +10636,14 @@ function App() {
         {tab==="pointage27"&&<Pointage27Tab team={team}/>}
         <Site27 team={team} shifts={shifts} visible={tab==="site27"}/>
         {tab==="plan27"&&<AnneesTab team={team} shifts={shifts} setShifts={setShifts} freq={freq27} setFreq={setFreq27} draft={draft27} setDraft={setDraft27}/>}
-        {tab==="equipe_planning"&&<PlanningEquipeTab team={team} shifts={shifts} setShifts={setShifts} calEvents={calEvents} setCalEvents={setCalEvents}/>}
-        {tab==="mois_admin"    &&<AdminMonthView team={team} shifts={shifts} setShifts={setShifts} calEvents={calEvents} setCalEvents={setCalEvents}/>}
+        {tab==="equipe_planning"&&<PlanningEquipeTab team={teamJour} shifts={shifts} setShifts={setShifts} calEvents={calEvents} setCalEvents={setCalEvents}/>}
+        {tab==="mois_admin"    &&<AdminMonthView team={teamJour} shifts={shifts} setShifts={setShifts} calEvents={calEvents} setCalEvents={setCalEvents}/>}
         {tab==="cp"            &&<CPTab team={team} shifts={shifts}/>}
         {tab==="validation"   &&<ValidationPaieTab team={team} shifts={shifts} setShifts={setShifts}/>}
         {tab==="notes"        &&<AssistanteRH team={team} shifts={shifts} alertes={alertes} setAlertes={setAlertes} freq={freq27}/>}
-        {tab==="planning"      &&<PlanningPrevTab team={team}/>}
-        {tab==="recap"         &&<RecapECTab team={team} shifts={shifts}/>}
-        {tab==="contrats"      &&<ContratsTabV2 team={team}/>}
+        {tab==="planning"      &&<PlanningPrevTab team={teamJour}/>}
+        {tab==="recap"         &&<RecapECTab team={teamJour} shifts={shifts}/>}
+        {tab==="contrats"      &&<ContratsTabV2 team={teamJour}/>}
         {tab==="dashboard"     &&<DashboardTab dayLevels={dayLevels}/>}
         {tab==="calendrier"    &&<CalendrierTab dayLevels={dayLevels} setDayLevels={setDayLevels}/>}
         {tab==="reservations"  &&<ReservationsTabWrapper/>}
